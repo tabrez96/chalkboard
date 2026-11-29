@@ -33,6 +33,7 @@
         <input type="password" name="password" id="password" autocomplete="current-password" required{% if error %} aria-invalid="true" aria-describedby="signin-error" autofocus{% endif %} />
         <button type="submit" class="btn btn-primary btn-block">Sign in</button>
       </form>
+      <p class="hint"><a href="{{ url_for('guide.show') }}">New here? See how Chalkboard works</a></p>
       <p class="hint">One teacher per account. Forgot your password? Reset it from the server: <code>flask reset-password</code></p>
     </div>
   </section>

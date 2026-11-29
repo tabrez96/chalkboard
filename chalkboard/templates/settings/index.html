@@ -157,6 +157,11 @@
       </div>
     </form>
   </section>
+  <section class="card" aria-labelledby="guide-title">
+    <h2 id="guide-title">Teacher guide</h2>
+    <p class="card-sub">Setup and a normal teaching day on one page. Send it to a teacher or print it.</p>
+    <a class="btn btn-ghost" href="{{ url_for('guide.show') }}">Open the teacher guide</a>
+  </section>
 </div>
 </div>
 {% if confirm_subject %}{% include "settings/_confirm_subject.html" %}{% endif %}

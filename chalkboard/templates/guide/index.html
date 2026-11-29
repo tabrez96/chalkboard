@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}How Chalkboard works{% endblock %}
+{% block body %}
+<main class="guide">
+  <header class="guide-head">
+    <img src="{{ url_for('static', filename='brand/mark.svg') }}" alt="" width="40" height="40" />
+    <div>
+      <p class="eyebrow">Chalkboard · A guide for teachers</p>
+      <h1>How Chalkboard works</h1>
+    </div>
+    <div class="guide-actions">
+      <button type="button" class="btn" id="copy-link">Copy link</button>
+      <button type="button" class="btn btn-primary" id="print-guide">Print or save as PDF</button>
+      <span class="visually-hidden" role="status" id="copy-status"></span>
+    </div>
+  </header>
+  <p class="guide-intro">You give Chalkboard the sources you trust. It turns them into a course overview, then chapters, then lesson plans that fit your class length. You approve every step, and every sentence shows which source it came from.</p>
+  <div class="guide-grid">
+    <section class="card guide-setup" aria-labelledby="setup-title">
+      <div class="card-head"><h2 id="setup-title">First-time setup</h2><span class="muted">Once, about 30 minutes</span></div>
+      <ol class="guide-steps">
+        <li>
+          <h3>Sign in <span class="chip">S01</span></h3>
+          <p>Open Chalkboard in your web browser at the address where it is installed, and sign in with your email and password. Chalkboard runs on your own computer, so there is nothing to download or pay for.</p>
+        </li>
+        <li>
+          <h3>Check the model server <span class="chip">S08</span></h3>
+          <p>On Settings, enter your Ollama server's address and the two models, and press <strong>Test connection</strong>. When it says the server answers and both models are installed, press <strong>Save</strong>. You can also pick Light, Dark or Match system here.</p>
+        </li>
+        <li>
+          <h3>Pick the websites you trust <span class="chip">S08</span></h3>
+          <p>Add the sites you trust to <strong>Allowed websites</strong>, such as openstax.org. Skip this if you only use your own files.</p>
+        </li>
+        <li>
+          <h3>Create a subject <span class="chip">S02</span></h3>
+          <p>On Subjects, press <strong>New subject</strong>: name, class or grade, class length, and the curriculum board (CBSE, ICSE, a state board, IB, or Other or none). Pick the days and times it is taught, for example Tue and Thu at 09:00, and the term's first and last day; Chalkboard shows how many classes and hours that gives. If it follows a board, add this year's syllabus under <strong>Syllabus PDF</strong> (or later). Under Sources, choose <strong>Uploads only</strong>, or <strong>External websites</strong> and tick the allowed sites it may use.</p>
+        </li>
+        <li>
+          <h3>Add your sources <span class="chip">S03</span></h3>
+          <p>The syllabus sits at the top of Sources with a <strong>Syllabus</strong> tag and sets the chapters and their order. No syllabus yet? Press <strong>Add syllabus PDF</strong>, or <strong>Choose from sources</strong> (any source can be marked with <strong>Use as syllabus</strong>). Press <strong>See units</strong> to check its units, or <strong>Type the units</strong> if none were found. Then press <strong>Upload files</strong> (PDF, Word, text or Markdown), or paste a page link and press <strong>Save page</strong>. Wait until every source says <strong>Ready</strong>.</p>
+        </li>
+        <li>
+          <h3>Make the course overview <span class="chip">S04</span></h3>
+          <p>Press <strong>Generate</strong>. Chapters follow the syllabus units in order; any unit no chapter covers is flagged under <strong>Coverage</strong>, where you can press <strong>Ask to add it</strong> or <strong>Not this term</strong>. Click a citation number to see the passage behind a sentence, and read every sentence marked <strong>Check this</strong>. Chapter hours are estimates fitted to the term; to change them or anything else, type it in the box under the overview and press <strong>Request changes</strong>. Press <strong>Approve</strong> when it is right.</p>
+        </li>
+        <li>
+          <h3>Write the first chapter <span class="chip">S05</span></h3>
+          <p>On Chapters, press <strong>Write chapter draft</strong>, review it the same way, then press <strong>Approve and split into classes</strong>. For example, 3 hours at 60 minutes gives 3 classes, each with a timed lesson plan.</p>
+        </li>
+        <li>
+          <h3>Add your students (optional) <span class="chip">S07</span></h3>
+          <p>Add them on Students one by one or with <strong>Import CSV</strong>. Their names stay in Chalkboard and are never sent to the model.</p>
+        </li>
+      </ol>
+    </section>
+    <div class="guide-side">
+      <section aria-labelledby="day-title">
+        <div class="card-head"><h2 id="day-title">A normal teaching day</h2><span class="muted">About 15 minutes of your time</span></div>
+        <div class="day-cards">
+          <article class="card day-card">
+            <div class="day-card-top"><span class="chip chip-primary">Before class</span><span class="chip">S06</span></div>
+            <h3>Read today's plan</h3>
+            <p class="muted">About 10 minutes</p>
+            <ul>
+              <li>Open <strong>Today</strong>: the lesson plan with its timed steps and the sources it uses, with page ranges.</li>
+              <li>Click any citation number to read the passage it comes from.</li>
+              <li>Use <strong>Previous</strong> and <strong>Next class</strong> to move between lessons.</li>
+            </ul>
+          </article>
+          <article class="card day-card">
+            <div class="day-card-top"><span class="chip chip-primary">In class</span><span class="chip">S06</span></div>
+            <h3>Teach, with help at hand</h3>
+            <p class="muted">The whole class</p>
+            <ul>
+              <li>Follow the timed steps.</li>
+              <li>Ask the assistant. With <strong>Your sources</strong> it answers only from your sources and says <strong>Not in your sources</strong> when they don't cover it.</li>
+              <li>Switch to <strong>Sources + web</strong> to let it search the web. Those answers are labelled <strong>From the web</strong> with their links; check them before using them in class.</li>
+            </ul>
+          </article>
+          <article class="card day-card">
+            <div class="day-card-top"><span class="chip chip-primary">After class</span><span class="chip">S06</span></div>
+            <h3>Ask the trivia</h3>
+            <p class="muted">About 5 minutes</p>
+            <ul>
+              <li><strong>Trivia for class</strong>: 3 to 5 questions, each with its answer and source.</li>
+              <li>Press <strong>Edit</strong> to change a question, or <strong>New question</strong> to replace just that one.</li>
+              <li>Press <strong>Copy for the board</strong> to copy the questions without the answers.</li>
+              <li>Then press <strong>Next class</strong> to see the next lesson.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="loop-title">
+        <div class="card-head"><h2 id="loop-title">When a chapter's classes run out</h2><span class="muted">Every week or two · S05</span></div>
+        <ol class="guide-loop">
+          <li>Next topic from the overview</li>
+          <li>Write chapter draft</li>
+          <li>Check the marked sentences</li>
+          <li>Approve and split into classes</li>
+          <li>New lessons appear in Today</li>
+        </ol>
+        <p class="muted">The next chapter's topic is already taken from your approved overview; rename it or add notes on what to focus on. Need more material first? Add sources on S03 before writing the draft. If the term runs out before the chapters do, Subjects and Course overview say which classes won't fit: ask for shorter chapters with <strong>Request changes</strong>, or move the term's last day in the subject's settings.</p>
+      </section>
+      <section class="card" aria-labelledby="labels-title">
+        <div class="card-head"><h2 id="labels-title">What the labels mean</h2></div>
+        <dl class="guide-labels">
+          <div><dt><span class="cite">2</span></dt> <dd>A number after a sentence: the source it comes from. Click it to read the passage.</dd></div>
+          <div><dt><span class="cite">2</span> <span class="chip chip-flag">Check this</span></dt> <dd>The passage doesn't back the sentence. Fix it or ask for a new version.</dd></div>
+          <div><dt><span class="chip chip-ok">From your sources</span></dt> <dd>The assistant answered from your material only.</dd></div>
+          <div><dt><span class="chip chip-flag">Not in your sources</span></dt> <dd>Your material doesn't cover it. The assistant says so instead of guessing.</dd></div>
+          <div><dt><span class="chip chip-web">{{ icon('globe', 12) }} From the web</span></dt> <dd>An answer from a web search, with its links. Check it before using it in class.</dd></div>
+          <div><dt><span class="muted">This writes version 3.</span></dt> <dd>Shown before <strong>Request changes</strong>. The current version is kept.</dd></div>
+        </dl>
+      </section>
+      <section class="card" aria-labelledby="trouble-title">
+        <div class="card-head"><h2 id="trouble-title">If something goes wrong</h2></div>
+        <ul class="guide-trouble">
+          <li><strong>The Ollama server can't be reached.</strong> Writing, checking and the assistant stop until it answers; your sources and plans are safe. Check the server is on, then press <strong>Test connection</strong> on Settings.</li>
+          <li><strong>A student's name in your material.</strong> Names you add on Students are never sent to the model; they are replaced before anything leaves Chalkboard. Keep other personal details out of your sources.</li>
+          <li><strong>Forgot your password?</strong> Reset it from the server with <code>flask reset-password</code>.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/guide.js') }}" defer></script>{% endblock %}

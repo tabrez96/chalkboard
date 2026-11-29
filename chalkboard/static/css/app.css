@@ -2578,3 +2578,180 @@ a.unit-cite {
 .delete-row .field-error {
   position: absolute;
 }
+
+/* Teacher guide (S09) */
+.guide {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px;
+}
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.guide-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+}
+
+.guide-intro {
+  max-width: 760px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.guide-grid {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.guide-side {
+  display: grid;
+  gap: 20px;
+}
+
+.day-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.day-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.day-card ul,
+.guide-trouble {
+  padding-left: 18px;
+}
+
+.guide-steps {
+  counter-reset: step;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.guide-steps li {
+  position: relative;
+  padding: 14px 0 14px 40px;
+  border-top: 1px solid var(--line);
+}
+
+.guide-steps li:first-child {
+  border-top: 0;
+}
+
+.guide-steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+}
+
+.guide-steps h3 {
+  margin: 0 0 4px;
+  font: 700 16px var(--font-head);
+}
+
+.guide-steps p {
+  margin: 0;
+}
+
+.guide-loop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+}
+
+.guide-loop li {
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-weight: 700;
+}
+
+.guide-loop li:not(:last-child)::after {
+  content: "→";
+  margin-left: 10px;
+  color: var(--muted);
+}
+
+.guide-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+  margin: 0;
+}
+
+.guide-labels dt {
+  display: inline;
+}
+
+.guide-labels dd {
+  margin: 0;
+  display: inline;
+}
+
+@media (max-width: 900px) {
+  .guide-head {
+    flex-wrap: wrap;
+  }
+
+  .guide-grid,
+  .day-cards,
+  .guide-labels {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .guide-actions,
+  .sidebar {
+    display: none;
+  }
+
+  .guide {
+    max-width: none;
+    padding: 0;
+  }
+
+  .guide-grid,
+  .day-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}
