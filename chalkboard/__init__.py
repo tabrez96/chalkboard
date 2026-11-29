@@ -10,6 +10,7 @@ from chalkboard import (
     chapters,  # noqa: F401  (registers the generate_chapter job)
     chapters_page,
     cli,
+    guide,
     health,
     jobs,
     lessons,  # noqa: F401  (registers the split_chapter job)
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> Flask:
     csrf.init_app(app)
     app.register_blueprint(health.bp)
     app.register_blueprint(auth.bp)
+    app.register_blueprint(guide.bp)
     app.register_blueprint(subjects.bp)
     app.register_blueprint(students.bp)
     app.register_blueprint(sources_page.bp)

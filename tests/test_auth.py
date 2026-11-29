@@ -101,7 +101,7 @@ def test_logout(client, teacher):
 
 
 def test_every_page_requires_sign_in(app, client):
-    skipped = {"static", "auth.login", "health.healthz"}
+    skipped = {"static", "auth.login", "health.healthz", "guide.show"}
     checked = 0
     for rule in app.url_map.iter_rules():
         if rule.endpoint in skipped or "GET" not in rule.methods:
@@ -119,6 +119,7 @@ def test_every_page_requires_sign_in(app, client):
 def test_public_pages_open(client):
     assert client.get("/login").status_code == 200
     assert client.get("/healthz").status_code == 200
+    assert client.get("/guide").status_code == 200
 
 
 def test_unknown_url_is_404_signed_out(client):
