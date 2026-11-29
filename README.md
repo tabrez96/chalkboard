@@ -73,7 +73,7 @@ Prerequisites: Docker with Compose, uv 0.13.9, Node.js (for `npx`).
   - If `.env` sets a custom `POSTGRES_PASSWORD`, first run `export CHALKBOARD_DATABASE_URL="postgresql+psycopg://chalkboard:<POSTGRES_PASSWORD>@localhost:5432/chalkboard"`. Host commands don't read `.env`.
 - Web search: `docker compose up -d searxng` serves SearXNG on http://127.0.0.1:8888 for local runs.
 - New migration: `uv run alembic revision --autogenerate -m "<what changes>"`; apply it with `uv run alembic upgrade head`.
-- Tests: `docker compose up -d db`, then `uv run pytest` (creates and drops `chalkboard_test`; override the URL with `CHALKBOARD_TEST_DATABASE_URL`).
+- Tests: `docker compose up -d db`, then `uv run pytest` (creates and drops `chalkboard_test`; override the URL with `CHALKBOARD_TEST_DATABASE_URL`). Rules only: `uv run pytest tests/rules`.
 - Create the first account: `uv run flask --app chalkboard create-teacher --email you@example.com --name "Your name"` (with Compose: `docker compose exec web flask --app chalkboard create-teacher ...`). It asks for the password twice.
 - Reset a password: `uv run flask --app chalkboard reset-password --email you@example.com`.
 - Run the worker locally: `uv run flask --app chalkboard worker` (Compose runs it as the `worker` service).
@@ -81,6 +81,17 @@ Prerequisites: Docker with Compose, uv 0.13.9, Node.js (for `npx`).
 - Fonts: Inter and Raleway are bundled in `chalkboard/static/fonts/`; see its `README.md` for the source packages and licences.
 - Format: `uv run ruff format . && npx prettier@3.10.1 --write .`
 - Checks (same as CI): `uv run ruff format --check . && uv run ruff check .` and `npx prettier@3.10.1 --check .`
+
+## Rules
+
+These rules hold for every release; each is guarded by tests in `tests/rules/`. To run them: `docker compose up -d db`, then `uv run pytest tests/rules` (CI runs it as its own step).
+
+- Only Ollama, SearXNG and allowed page hosts are contacted; no external AI service: `test_outbound.py` (`test_other_host_refused_before_connecting`, `test_other_port_and_scheme_refused`, `test_ollama_client_cannot_reach_other_hosts`, `test_searxng_client_cannot_reach_other_hosts`, `test_no_http_outside_guard`, `test_ai_code_contacts_only_ollama_and_searxng`).
+- Student names never reach the model: `test_names.py` (`test_no_student_name_in_any_model_request`, `test_no_student_name_reaches_model_in_any_flow`, `test_student_name_typed_in_chat_never_reaches_model`, `test_model_client_is_always_redacting`, `test_no_ollama_client_outside_ai`).
+- Every plan sentence cites a source chunk: `test_plans.py` (`test_every_stored_sentence_has_a_citation_to_an_existing_chunk`, `test_database_rejects_a_sentence_without_citation`, `test_store_version_refuses_uncited_or_unknown_chunks`) and `test_end_to_end.py`.
+- Plan content is insert-only; changes create a new version: `test_plans.py` (`test_updating_version_content_fails`, `test_changes_only_insert_a_new_version`).
+- No page fetch to a disallowed domain: `test_pages.py` (all three tests) and the `fetch_page` tests in `test_outbound.py` (`test_page_from_unticked_domain_never_connects`, `test_redirect_to_unticked_domain_never_connects`, `test_private_address_refused`).
+- End to end, empty subject to approved overview to chapter to lessons with the fake model: `test_end_to_end.py`.
 
 ## Backups and restore
 

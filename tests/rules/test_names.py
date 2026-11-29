@@ -12,6 +12,7 @@ from chalkboard.ai.base import EMBED_DIMENSIONS, OllamaConfig
 from chalkboard.ai.ollama import OllamaClient
 from chalkboard.models import Student, Subject
 from tests.conftest import csrf_token, sign_in
+from tests.rules.course import SUPPORTED, post, run_all, walk
 from tests.test_chapters_page import approved_with_lessons
 from tests.test_today_page import sourced, timetable
 
@@ -207,3 +208,64 @@ def test_student_name_typed_in_chat_never_reaches_model(
                 rf"(?<!\w){re.escape(term)}(?!\w)", flat, re.IGNORECASE
             ), term
     assert any("Student A" in body for body in captured)
+
+
+NAMED_TEXT = " ".join(
+    ["A force changes the motion of an object. Yusuf Okafor measured it."] * 100
+)
+
+
+def test_no_student_name_reaches_model_in_any_flow(
+    app, client, teacher, db_session, server, data
+):
+    sign_in(client)
+    subject, lessons = walk(
+        app,
+        client,
+        db_session,
+        server,
+        text=NAMED_TEXT,
+        notes="Leo Martins needs extra practice.",
+        change="Add an example from Mia Chen's report.",
+        students=STUDENTS,
+    )
+    page = f"/subjects/{subject.id}/today/lessons/{lessons.items[0].id}"
+
+    server.generated = [
+        {
+            "questions": [
+                {"question": f"Q{i}?", "answer": "A.", "passage": "P1"}
+                for i in range(3)
+            ]
+        },
+        SUPPORTED,
+        SUPPORTED,
+        SUPPORTED,
+    ]
+    before = len(server.calls)
+    post(client, page, page + "/trivia", count="3")
+    run_all(app)
+    assert len(server.calls) > before
+
+    server.generated = [
+        {"sentences": [{"text": "Ask Student A.", "passages": ["P1"]}]},
+        SUPPORTED,
+    ]
+    before = len(server.calls)
+    post(
+        client,
+        page,
+        page + "/chat",
+        question="How should Leo Martins and mia explain Okafor's result?",
+    )
+    run_all(app)
+    assert len(server.calls) > before
+
+    sent = [text for call in server.calls for text in call]
+    terms = [t for name in STUDENTS for t in (name, *name.split())]
+    for text in sent:
+        for term in terms:
+            assert not re.search(
+                rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE
+            ), term
+    assert any("Student A" in t for t in sent)
