@@ -11,6 +11,7 @@ from chalkboard.ai.base import (
     ModelMissing,
     OllamaConfig,
     OllamaError,
+    OllamaTimeout,
     OllamaUnreachable,
     Vector,
 )
@@ -19,7 +20,11 @@ from chalkboard.net import guarded_client
 TIMEOUT = httpx.Timeout(
     600.0, connect=5.0
 )  # generation on CPU is slow; connecting is not
+EMBED_TIMEOUT = httpx.Timeout(
+    120.0, connect=5.0
+)  # a batch of 16 chunks takes seconds, even on CPU
 HEALTH_TIMEOUT = httpx.Timeout(5.0)
+TOO_SLOW = "The Ollama server took too long to answer. Try again."
 UNREADABLE = "Ollama sent an unreadable answer"
 
 
@@ -49,9 +54,13 @@ class OllamaClient:
             [config.url], transport=transport, base_url=config.url, timeout=TIMEOUT
         )
 
-    def _post(self, path: str, body: dict) -> dict:
+    def _post(self, path: str, body: dict, timeout: httpx.Timeout = TIMEOUT) -> dict:
         try:
-            response = self.http.post(path, json=body)
+            response = self.http.post(path, json=body, timeout=timeout)
+        except httpx.ConnectTimeout as exc:
+            raise OllamaUnreachable(str(exc)) from exc
+        except httpx.TimeoutException as exc:
+            raise OllamaTimeout(TOO_SLOW) from exc
         except httpx.TransportError as exc:
             raise OllamaUnreachable(str(exc)) from exc
         if response.status_code == 404 and "not found" in _error_text(response):
@@ -113,6 +122,7 @@ class OllamaClient:
                 "input": texts,
                 "dimensions": EMBED_DIMENSIONS,
             },
+            EMBED_TIMEOUT,
         )
         vectors = data.get("embeddings")
         if (
