@@ -66,15 +66,20 @@ def reset_password(email, password):
     show_default=True,
     help="Seconds between checks when the queue is empty.",
 )
+@click.option(
+    "--local-only",
+    is_flag=True,
+    help="Only run jobs that don't call the Ollama server (backups, saved pages, unit detection).",
+)
 @with_appcontext
-def worker(poll):
+def worker(poll, local_only):
     """Run queued jobs until stopped."""
     logging.basicConfig(level=logging.INFO)
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
-    click.echo("Worker started.")
-    run_worker(current_app._get_current_object(), poll, stop)
+    click.echo("Worker started (local jobs only)." if local_only else "Worker started.")
+    run_worker(current_app._get_current_object(), poll, stop, local_only=local_only)
 
 
 @click.command("backup")

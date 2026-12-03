@@ -54,6 +54,10 @@ class OllamaError(Exception): ...
 class OllamaUnreachable(OllamaError): ...
 
 
+class OllamaTimeout(OllamaError):
+    """The server accepted the request but did not answer in time; retried like other errors, never parked."""
+
+
 class FormatMismatch(OllamaError):
     """The server answered, but not in the requested JSON format."""
 

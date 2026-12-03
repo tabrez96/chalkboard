@@ -4,8 +4,13 @@ import httpx
 import pytest
 
 from chalkboard.ai import HealthState, OllamaConfig
-from chalkboard.ai.base import ModelMissing, OllamaError, OllamaUnreachable
-from chalkboard.ai.ollama import OllamaClient
+from chalkboard.ai.base import (
+    ModelMissing,
+    OllamaError,
+    OllamaTimeout,
+    OllamaUnreachable,
+)
+from chalkboard.ai.ollama import TOO_SLOW, OllamaClient
 
 CONFIG = OllamaConfig("http://ollama.test:11434", "qwen3-embedding:0.6b", "qwen3.5:9b")
 
@@ -181,3 +186,35 @@ def test_health_empty_model_list_reports_missing():
     health = make(lambda r: tags()).health()
     assert health.state is HealthState.MODEL_MISSING
     assert health.missing == ("qwen3-embedding:0.6b", "qwen3.5:9b")
+
+
+def test_read_timeout_raises_ollama_timeout():
+    def handler(request):
+        raise httpx.ReadTimeout("x")
+
+    with pytest.raises(OllamaTimeout, match=TOO_SLOW) as info:
+        make(handler).chat([])
+    assert not isinstance(info.value, OllamaUnreachable)
+
+
+def test_connect_timeout_is_unreachable():
+    def handler(request):
+        raise httpx.ConnectTimeout("x")
+
+    with pytest.raises(OllamaUnreachable):
+        make(handler).embed(["a"])
+
+
+def test_embed_uses_short_timeout():
+    reads = []
+
+    def handler(request):
+        reads.append(request.extensions["timeout"]["read"])
+        if request.url.path == "/api/embed":
+            return httpx.Response(200, json={"embeddings": [[0.0] * 1024]})
+        return chat_answer("hi")
+
+    client = make(handler)
+    client.embed(["a"])
+    client.chat([])
+    assert reads == [120.0, 600.0]
