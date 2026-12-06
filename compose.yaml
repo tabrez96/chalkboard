@@ -58,6 +58,21 @@ services:
         condition: service_started
       web:
         condition: service_started
+  worker-local:
+    build: .
+    command: ["flask", "--app", "chalkboard", "worker", "--local-only"]
+    environment: *app-env
+    volumes:
+      - data:/app/data
+      - backups:/app/backups
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+      web:
+        condition: service_started
 volumes:
   pgdata:
   data:
