@@ -1639,6 +1639,11 @@ a.btn {
   text-align: right;
 }
 
+/* Phone-only copy of the status chip, shown under the source name (see the phone block). */
+.source-status-inline {
+  display: none;
+}
+
 .no-syllabus {
   display: flex;
   align-items: center;
@@ -2799,9 +2804,12 @@ a.unit-cite {
     flex-basis: 100%;
   }
 
-  /* "From" is the least needed column; dropping it leaves room for Actions. */
+  /* "From" is the least needed column, and Status moves under the source name;
+     dropping both leaves room for the name and Actions. */
   .source-table th:nth-child(3),
-  .source-table td:nth-child(3) {
+  .source-table td:nth-child(3),
+  .source-table th:nth-child(4),
+  .source-table td:nth-child(4) {
     display: none;
   }
 
@@ -2819,6 +2827,15 @@ a.unit-cite {
 
   .source-table td:nth-child(2) {
     overflow-wrap: anywhere;
+  }
+
+  .source-status-inline {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 4px;
+    border-radius: 9px;
+    overflow-wrap: normal;
   }
 
   .source-actions {
