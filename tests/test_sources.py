@@ -3,13 +3,13 @@ from datetime import UTC, datetime
 
 import docx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from chalkboard import jobs, sources
 from chalkboard.ai import FACTORY_KEY, RedactingClient
 from chalkboard.ai.base import EMBED_DIMENSIONS, OllamaUnreachable
 from chalkboard.ai.fake import FakeOllama
-from chalkboard.models import Chunk, Source, Student, Subject
+from chalkboard.models import Chunk, Source, Student, Subject, Teacher
 from chalkboard.sources import UploadError, delete_source, status_label, store_upload
 from tests.pdfs import make_pdf
 
@@ -246,3 +246,34 @@ def test_status_label_singular():
 
 def test_embedding_dimension_matches_model():
     assert Chunk.__table__.c.embedding.type.dim == EMBED_DIMENSIONS
+
+
+def test_ingest_embeds_again_when_model_changes_meanwhile(
+    app, db_session, subject, data, teacher
+):
+    class Switching(FakeOllama):
+        def embed(self, texts):
+            if not self.calls:
+                db_session.execute(
+                    update(Teacher)
+                    .where(Teacher.id == teacher.id)
+                    .values(embed_model="other-embed:1b")
+                )
+                db_session.commit()
+            return super().embed(texts)
+
+    fake, models = Switching(), []
+
+    def factory(config, redactor):
+        models.append(config.embed_model)
+        return RedactingClient(fake, redactor)
+
+    app.extensions[FACTORY_KEY] = factory
+    source = upload(app, db_session, subject)
+    jobs.run_once(app)
+    refresh(db_session, source)
+    assert source.job.state == "done"
+    assert models[-1] == "other-embed:1b"
+    # The first client is the job runner's health check; then one stale read and one with the new model.
+    assert models[1:] == ["qwen3-embedding:0.6b", "other-embed:1b"]
+    assert len(chunks_of(db_session, source)) == source.passages

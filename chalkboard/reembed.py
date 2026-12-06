@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from chalkboard import jobs, sources
-from chalkboard.ai import model_client
+from chalkboard.ai import config_for, model_client
 from chalkboard.jobs import JobContext
 from chalkboard.models import Chunk, Job, Source, Subject, Teacher
 
@@ -55,7 +55,7 @@ def start_reembed(session: Session, teacher: Teacher) -> Job | None:
     return job
 
 
-@jobs.register("reembed_all")
+@jobs.register("reembed_all", embed_only=True)
 def reembed_all(ctx: JobContext) -> None:
     session = ctx.session
     rows = session.execute(
@@ -67,13 +67,16 @@ def reembed_all(ctx: JobContext) -> None:
     ).all()
     if not rows:
         return
+    config = config_for(ctx.teacher)
     total, done = len(rows), 0
     ctx.progress(STEP, 0)
     for subject_id, group in itertools.groupby(rows, key=lambda r: r.subject_id):
-        client = model_client(ctx.teacher, session.get(Subject, subject_id))
+        client = model_client(ctx.teacher, session.get(Subject, subject_id), config)
         try:
             for batch in itertools.batched(list(group), sources.EMBED_BATCH):
                 vectors = client.embed([r.text for r in batch])
+                if sources.embed_model_changed(session, ctx.teacher, config):
+                    return  # a newer re-embed job covers every chunk with the new model
                 session.execute(
                     update(Chunk),
                     [

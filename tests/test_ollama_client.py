@@ -10,7 +10,7 @@ from chalkboard.ai.base import (
     OllamaTimeout,
     OllamaUnreachable,
 )
-from chalkboard.ai.ollama import TOO_SLOW, OllamaClient
+from chalkboard.ai.ollama import GENERATE_MAX_TOKENS, TOO_SLOW, OllamaClient
 
 CONFIG = OllamaConfig("http://ollama.test:11434", "qwen3-embedding:0.6b", "qwen3.5:9b")
 
@@ -218,3 +218,59 @@ def test_embed_uses_short_timeout():
     client.embed(["a"])
     client.chat([])
     assert reads == [120.0, 600.0]
+
+
+def test_generate_turns_thinking_off_and_caps_tokens():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return chat_answer("{}")
+
+    make(handler).generate("x", {"type": "object"})
+    assert seen[0]["think"] is False
+    assert seen[0]["options"]["num_predict"] == GENERATE_MAX_TOKENS
+
+
+def test_chat_turns_thinking_off():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return chat_answer("hi")
+
+    make(handler).chat([{"role": "user", "content": "hi"}])
+    assert seen[0]["think"] is False
+    assert "options" not in seen[0]
+
+
+def test_think_rejected_retries_without_it():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        if len(seen) == 1:
+            return httpx.Response(
+                400, json={"error": "model does not support thinking"}
+            )
+        return chat_answer("hi")
+
+    client = make(handler)
+    assert client.chat([]) == "hi"
+    assert client.chat([]) == "hi"
+    assert len(seen) == 3
+    assert "think" in seen[0]
+    assert "think" not in seen[1]
+    assert "think" not in seen[2]
+
+
+def test_other_400_is_not_retried():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(400, json={"error": "bad request"})
+
+    with pytest.raises(OllamaError):
+        make(handler).chat([])
+    assert len(seen) == 1

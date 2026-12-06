@@ -71,15 +71,33 @@ def reset_password(email, password):
     is_flag=True,
     help="Only run jobs that don't call the Ollama server (backups, saved pages, unit detection).",
 )
+@click.option(
+    "--embed-only",
+    is_flag=True,
+    help="Only run jobs that use just the embedding model (reading uploaded files, re-embedding).",
+)
 @with_appcontext
-def worker(poll, local_only):
+def worker(poll, local_only, embed_only):
     """Run queued jobs until stopped."""
+    if local_only and embed_only:
+        raise click.UsageError("Choose --local-only or --embed-only, not both.")
     logging.basicConfig(level=logging.INFO)
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
-    click.echo("Worker started (local jobs only)." if local_only else "Worker started.")
-    run_worker(current_app._get_current_object(), poll, stop, local_only=local_only)
+    if local_only:
+        click.echo("Worker started (local jobs only).")
+    elif embed_only:
+        click.echo("Worker started (embedding jobs only).")
+    else:
+        click.echo("Worker started.")
+    run_worker(
+        current_app._get_current_object(),
+        poll,
+        stop,
+        local_only=local_only,
+        embed_only=embed_only,
+    )
 
 
 @click.command("backup")

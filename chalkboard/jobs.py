@@ -14,7 +14,12 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from chalkboard.ai import Health, HealthState, model_client, record_status
-from chalkboard.ai.base import ModelMissing, OllamaError, OllamaUnreachable
+from chalkboard.ai.base import (
+    ModelMissing,
+    OllamaError,
+    OllamaTimeout,
+    OllamaUnreachable,
+)
 from chalkboard.auth import teacher_select
 from chalkboard.db import get_session
 from chalkboard.models import Job, Teacher
@@ -46,14 +51,17 @@ class JobKind:
     name: str
     handler: Callable[[JobContext], None]
     needs_ollama: bool = True
+    embed_only: bool = False
 
 
 REGISTRY: dict[str, JobKind] = {}
 
 
-def register(name: str, *, needs_ollama: bool = True) -> Callable:
+def register(
+    name: str, *, needs_ollama: bool = True, embed_only: bool = False
+) -> Callable:
     def decorator(fn: Callable) -> Callable:
-        REGISTRY[name] = JobKind(name, fn, needs_ollama)
+        REGISTRY[name] = JobKind(name, fn, needs_ollama, embed_only)
         return fn
 
     return decorator
@@ -112,10 +120,17 @@ def local_kinds() -> list[str]:
     return [k.name for k in REGISTRY.values() if not k.needs_ollama]
 
 
-def claim(session: Session, local_only: bool = False) -> tuple[Job, int] | None:
+def embed_kinds() -> list[str]:
+    return [k.name for k in REGISTRY.values() if k.embed_only]
+
+
+def claim(
+    session: Session, local_only: bool = False, embed_only: bool = False
+) -> tuple[Job, int] | None:
     """Mark the next due job running; two workers never get the same one.
 
     With `local_only`, only kinds that don't call Ollama are considered.
+    With `embed_only`, only kinds that call the embedding model and never the writing model are considered.
     Returns the job and its claim number, read while the row lock is held."""
     stale = func.now() - timedelta(seconds=STALE_AFTER_SECONDS)
     query = select(Job).where(
@@ -129,6 +144,8 @@ def claim(session: Session, local_only: bool = False) -> tuple[Job, int] | None:
     )
     if local_only:
         query = query.where(Job.kind.in_(local_kinds()))
+    if embed_only:
+        query = query.where(Job.kind.in_(embed_kinds()))
     job = session.scalar(
         query.order_by(Job.run_after, Job.id).limit(1).with_for_update(skip_locked=True)
     )
@@ -245,6 +262,11 @@ def execute(session: Session, job: Job, claimed: int) -> None:
     except JobFailed as exc:
         message = str(exc)
         finish = lambda job, teacher: _fail(job, message)
+    except OllamaTimeout as exc:
+        # A retry repeats the same slow call and holds the queue for another full timeout.
+        message = str(exc)
+        log.warning("Job %s (%s) timed out: %s", job_id, kind.name, exc)
+        finish = lambda job, teacher: _fail(job, message)
     except OllamaError as exc:
         message = str(exc)
         log.warning("Job %s (%s) hit an Ollama error: %s", job_id, kind.name, exc)
@@ -261,11 +283,11 @@ def execute(session: Session, job: Job, claimed: int) -> None:
     session.commit()
 
 
-def run_once(app: Flask, local_only: bool = False) -> bool:
+def run_once(app: Flask, local_only: bool = False, embed_only: bool = False) -> bool:
     """Claim and run one job; False when none is due. One app context per job, so each gets a fresh session."""
     with app.app_context():
         session = get_session()
-        claimed = claim(session, local_only)
+        claimed = claim(session, local_only, embed_only)
         if claimed is None:
             return False
         execute(session, *claimed)

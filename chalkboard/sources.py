@@ -9,11 +9,11 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from chalkboard import jobs
-from chalkboard.ai import model_client
+from chalkboard.ai import config_for, model_client
 from chalkboard.chunker import chunk
 from chalkboard.extract import ExtractError, extract, kind_for, page_text
 from chalkboard.jobs import JobContext
-from chalkboard.models import Chunk, Source, Subject
+from chalkboard.models import Chunk, Source, Subject, Teacher
 from chalkboard.net import PageBlocked, PageError, fetch_page, resolve_host
 from chalkboard.sites import page_origin, site_access
 
@@ -212,7 +212,17 @@ def save_page(ctx: JobContext) -> None:
     )
 
 
-@jobs.register("ingest_source")
+def embed_model_changed(session: Session, teacher: Teacher, config) -> bool:
+    """Whether the teacher's embedding model differs from `config`'s.
+
+    Re-reads the teacher under a share lock that lasts until the job commits, so a settings save waits for the job
+    and the re-embed it queues then sees what the job wrote.
+    """
+    session.refresh(teacher, with_for_update={"read": True})
+    return config_for(teacher).embed_model != config.embed_model
+
+
+@jobs.register("ingest_source", embed_only=True)
 def ingest_source(ctx: JobContext) -> None:
     source = ctx.session.get(Source, ctx.payload["source_id"])
     if source is None:
@@ -226,15 +236,21 @@ def ingest_source(ctx: JobContext) -> None:
     if not pieces:
         raise jobs.JobFailed(UNREADABLE)
     subject = ctx.session.get(Subject, source.subject_id)
-    client = model_client(ctx.teacher, subject)
-    vectors = []
-    try:
-        for i in range(0, len(pieces), EMBED_BATCH):
-            batch = pieces[i : i + EMBED_BATCH]
-            vectors.extend(client.embed([p.text for p in batch]))
-            ctx.progress("Reading the file", 10 + 90 * len(vectors) // len(pieces))
-    finally:
-        client.close()
+    while True:
+        config = config_for(ctx.teacher)
+        client = model_client(ctx.teacher, subject, config)
+        vectors = []
+        try:
+            for i in range(0, len(pieces), EMBED_BATCH):
+                batch = pieces[i : i + EMBED_BATCH]
+                vectors.extend(client.embed([p.text for p in batch]))
+                ctx.progress("Reading the file", 10 + 90 * len(vectors) // len(pieces))
+        finally:
+            client.close()
+        if not embed_model_changed(ctx.session, ctx.teacher, config):
+            break
+        # The model changed while reading: these vectors are stale, so embed again with the new one.
+        ctx.session.rollback()
     # Chunks are written only now, so an outage halfway leaves nothing behind and re-runs stay idempotent.
     ctx.session.execute(delete(Chunk).where(Chunk.source_id == source.id))
     ctx.session.add_all(

@@ -362,7 +362,7 @@ def test_job_without_ollama_skips_health_check(app, db_session, teacher):
     assert job.state == "done"
 
 
-def test_ollama_timeout_retries_then_fails(app, db_session, teacher):
+def test_ollama_timeout_fails_at_once(app, db_session, teacher):
     serve(app)
 
     @jobs.register("demo")
@@ -370,12 +370,8 @@ def test_ollama_timeout_retries_then_fails(app, db_session, teacher):
         raise OllamaTimeout(TOO_SLOW)
 
     job = make_job(db_session, teacher)
-    for state, attempts in (("queued", 1), ("queued", 2), ("failed", 3)):
-        run(app, db_session, job)
-        assert (job.state, job.attempts) == (state, attempts)
-        assert job.error == TOO_SLOW
-        job.run_after = LONG_AGO
-        db_session.commit()
+    run(app, db_session, job)
+    assert (job.state, job.attempts, job.error) == ("failed", 0, TOO_SLOW)
 
 
 def test_local_only_worker_skips_ollama_jobs(app, db_session, teacher):
@@ -389,6 +385,26 @@ def test_local_only_worker_skips_ollama_jobs(app, db_session, teacher):
     db_session.refresh(local)
     assert (local.state, slow.state) == ("done", "queued")
     assert jobs.run_once(app, local_only=True) is False
+
+
+def test_embed_only_worker_runs_only_embed_jobs(app, db_session, teacher):
+    serve(app)
+    jobs.register("emb", embed_only=True)(lambda ctx: None)
+    jobs.register("slow")(lambda ctx: None)
+    slow = make_job(db_session, teacher, kind="slow")
+    emb = make_job(db_session, teacher, kind="emb")
+    assert jobs.run_once(app, embed_only=True) is True
+    db_session.refresh(slow)
+    db_session.refresh(emb)
+    assert (emb.state, slow.state) == ("done", "queued")
+    assert jobs.run_once(app, embed_only=True) is False
+
+
+def test_ingest_and_reembed_are_embed_jobs(monkeypatch):
+    monkeypatch.undo()  # the autouse fixture emptied the registry; read the one the app populated
+    assert jobs.REGISTRY["ingest_source"].embed_only
+    assert jobs.REGISTRY["reembed_all"].embed_only
+    assert not jobs.REGISTRY["generate_overview"].embed_only
 
 
 def test_normal_worker_still_runs_local_jobs(app, db_session, teacher):
