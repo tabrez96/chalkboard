@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 CSS = (
@@ -51,3 +52,34 @@ def test_narrow_tracks_do_not_expand():
         ".shell,\n  .shell.is-collapsed {\n    grid-template-columns: 1fr;" not in block
     )
     assert ".settings-grid {\n    grid-template-columns: 1fr;" not in block
+
+
+def test_compact_bar_rules():
+    css = CSS.read_text()
+    block = css.split("@media (max-width: 900px) {")[1].split("@media")[0]
+    assert ".shell" in block
+    for text in (
+        ".sidebar-head .sidebar-collapse {",
+        ".sidebar[data-menu] .sidebar-body",
+        '.sidebar[data-menu="open"] .sidebar-body',
+        ".sidebar[data-menu] .menu-btn",
+        "position: sticky",
+    ):
+        assert text in block
+    assert "position: static" not in block
+
+
+def test_sidebar_body_is_contents_on_desktop():
+    css = CSS.read_text()
+    assert ".sidebar-body {\n  display: contents;" in css
+    assert ".icon-btn.menu-btn {\n  display: none;" in css
+
+
+def test_rail_rules_are_desktop_only():
+    css = CSS.read_text()
+    for selector in (".is-collapsed .label", ".is-collapsed .switcher-panel"):
+        positions = [m.start() for m in re.finditer(re.escape(selector), css)]
+        assert positions
+        for pos in positions:
+            medias = re.findall(r"@media [^{]*\{", css[:pos])
+            assert medias[-1] == "@media (min-width: 901px) {"

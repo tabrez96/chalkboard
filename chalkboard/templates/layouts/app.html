@@ -4,4 +4,5 @@
   {% include "_sidebar.html" %}
   <main class="main" id="main">{% block main %}{% endblock %}</main>
 </div>
+<script src="{{ url_for('static', filename='js/sidebar.js') }}" defer></script>
 {% endblock %}
