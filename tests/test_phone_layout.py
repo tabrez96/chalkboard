@@ -1,0 +1,53 @@
+from pathlib import Path
+
+CSS = (
+    Path(__file__).resolve().parent.parent / "chalkboard" / "static" / "css" / "app.css"
+)
+
+
+def phone_block():
+    css = CSS.read_text()
+    return css.split("@media (max-width: 600px) {")[1].split("@media print {")[0]
+
+
+def test_phone_block_exists_before_print():
+    css = CSS.read_text()
+    assert "@media (max-width: 600px) {" in css
+    assert css.index("@media (max-width: 600px) {") < css.index("@media print {")
+
+
+def test_phone_sources_rules():
+    block = phone_block()
+    for text in (
+        ".no-syllabus-actions",
+        ".add-row",
+        ".source-table td:nth-child(3)",
+        "display: none",
+        ".source-actions",
+        "white-space: normal",
+    ):
+        assert text in block
+    notice_actions = block.split(".no-syllabus-actions {")[1].split("}")[0]
+    assert "flex-basis: 100%" in notice_actions
+
+
+def test_phone_settings_rules():
+    block = phone_block()
+    for text in (
+        ".delete-row",
+        "grid-template-columns: minmax(0, 1fr)",
+        ".settings-grid .card",
+        "max-width: none",
+    ):
+        assert text in block
+
+
+def test_narrow_tracks_do_not_expand():
+    css = CSS.read_text()
+    block = css.split("@media (max-width: 900px) {")[1].split("@media")[0]
+    assert ".shell" in block
+    assert "grid-template-columns: minmax(0, 1fr);" in block
+    assert (
+        ".shell,\n  .shell.is-collapsed {\n    grid-template-columns: 1fr;" not in block
+    )
+    assert ".settings-grid {\n    grid-template-columns: 1fr;" not in block

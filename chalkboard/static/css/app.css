@@ -732,19 +732,19 @@ h2 {
 
 @media (max-width: 929px) {
   .settings-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 900px) {
   .shell,
   .shell.is-collapsed {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .settings-layout,
   .settings-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .field-row {
@@ -2722,6 +2722,94 @@ a.unit-cite {
   .day-cards,
   .guide-labels {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Phone widths: pages fit the window without sideways scrolling. */
+@media (max-width: 600px) {
+  .main {
+    padding: 20px 16px;
+  }
+
+  .page-head-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .no-syllabus {
+    flex-wrap: wrap;
+  }
+
+  .no-syllabus p {
+    min-width: 0;
+  }
+
+  .no-syllabus-actions {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+
+  .add-row {
+    flex-wrap: wrap;
+  }
+
+  .add-bar .page-form {
+    flex-basis: 100%;
+  }
+
+  /* "From" is the least needed column; dropping it leaves room for Actions. */
+  .source-table th:nth-child(3),
+  .source-table td:nth-child(3) {
+    display: none;
+  }
+
+  .source-table th,
+  .source-table td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .source-table td {
+    height: auto;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .source-table td:nth-child(2) {
+    overflow-wrap: anywhere;
+  }
+
+  .source-actions {
+    white-space: normal;
+  }
+
+  .source-actions .btn {
+    padding: 0 8px;
+  }
+
+  .settings-grid .card {
+    max-width: none;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+
+  .delete-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .delete-row .field-error {
+    position: static;
+  }
+
+  .delete-row .hint {
+    margin: 0;
+  }
+
+  .command {
+    overflow-wrap: anywhere;
   }
 }
 
