@@ -9,14 +9,16 @@
   <div class="sidebar-head">
     <img src="{{ url_for('static', filename='brand/mark.svg') }}" alt="" width="32" height="32" />
     <span class="label wordmark">Chalkboard</span>
-    <form method="post" action="{{ url_for('settings.sidebar') }}">
+    <form method="post" action="{{ url_for('settings.sidebar') }}" class="sidebar-collapse">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <input type="hidden" name="collapsed" value="{{ '0' if collapsed else '1' }}" />
       <input type="hidden" name="next" value="{{ here }}" />
       <button type="submit" class="icon-btn" aria-expanded="{{ 'false' if collapsed else 'true' }}" aria-controls="sidebar-nav" aria-label="{{ toggle_label }}" data-tip="{{ toggle_label }}">{{ icon('sidebar') }}</button>
     </form>
+    <button type="button" class="icon-btn menu-btn" aria-expanded="false" aria-controls="sidebar-menu" aria-label="Open menu">{{ icon('menu') }}</button>
   </div>
 
+  <div class="sidebar-body" id="sidebar-menu">
   {% set switcher_label = ("Subject: " ~ subject.name) if subject else "Choose a subject" %}
   {% set all_subjects = teacher_subjects() %}
   <details class="switcher-menu">
@@ -70,5 +72,6 @@
       <span class="avatar" aria-hidden="true">{{ g.teacher.name[:1] }}</span>
       <span class="label"><strong>{{ g.teacher.name }}</strong><span>{{ g.teacher.email }}</span></span>
     </div>
+  </div>
   </div>
 </aside>

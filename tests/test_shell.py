@@ -134,6 +134,8 @@ def test_rail_items_have_label_and_tooltip(client, teacher):
     html = page(client, "/subjects")
     aside = html[html.index("<aside") : html.index("</aside>")]
     tags = re.findall(r"<(?:a|button)\b[^>]*>", aside)
+    # The phone menu button has no tooltip: it is hidden on desktop.
+    tags = [tag for tag in tags if "menu-btn" not in tag]
     assert len(tags) >= 6
     for tag in tags:
         assert 'aria-label="' in tag, tag
@@ -184,3 +186,31 @@ def test_settings_page(client, teacher):
         assert text in html
     assert '<p class="eyebrow">Chalkboard</p>' in html
     assert re.search(r'href="/settings"[^>]*aria-current="page"', html)
+
+
+def test_menu_button_markup(client, teacher):
+    signed_in(client, teacher)
+    html = page(client, "/subjects")
+    for text in (
+        'class="icon-btn menu-btn"',
+        'aria-controls="sidebar-menu"',
+        'aria-expanded="false"',
+        'aria-label="Open menu"',
+        'id="sidebar-menu"',
+    ):
+        assert text in html
+
+
+def test_sidebar_body_wraps_nav_and_footer(client, teacher):
+    signed_in(client, teacher)
+    html = page(client, "/subjects")
+    body = html.index('id="sidebar-menu"')
+    assert html.index('class="icon-btn menu-btn"') < body
+    for text in ('class="switcher-menu"', 'id="sidebar-nav"', 'class="sidebar-foot"'):
+        assert body < html.index(text)
+
+
+def test_shell_loads_sidebar_script(client, teacher):
+    signed_in(client, teacher)
+    for path in ("/subjects", "/settings"):
+        assert "js/sidebar.js" in page(client, path)
