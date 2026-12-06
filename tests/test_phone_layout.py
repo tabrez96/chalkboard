@@ -23,13 +23,34 @@ def test_phone_sources_rules():
         ".no-syllabus-actions",
         ".add-row",
         ".source-table td:nth-child(3)",
+        ".source-table td:nth-child(4)",
         "display: none",
         ".source-actions",
+        ".source-status-inline",
         "white-space: normal",
     ):
         assert text in block
     notice_actions = block.split(".no-syllabus-actions {")[1].split("}")[0]
     assert "flex-basis: 100%" in notice_actions
+    inline = block.split(".source-status-inline {")[1].split("}")[0]
+    assert "display: block" in inline
+    assert "border-radius: 9px" in inline
+
+
+def test_phone_hides_from_and_status_columns():
+    block = re.sub(r"/\*.*?\*/", "", phone_block(), flags=re.DOTALL)
+    hide_rule = block.split("{\n    display: none;")[0].split("}")[-1]
+    selectors = {s.strip() for s in hide_rule.split(",") if s.strip()}
+    for column in (3, 4):
+        for cell in ("th", "td"):
+            assert f".source-table {cell}:nth-child({column})" in selectors
+
+
+def test_inline_status_hidden_on_desktop():
+    css = CSS.read_text()
+    rule = ".source-status-inline {\n  display: none;"
+    assert rule in css
+    assert css.index(rule) < css.index("@media (max-width: 600px) {")
 
 
 def test_phone_settings_rules():

@@ -394,6 +394,13 @@ def add_source(db_session, subject, number, **fields):
     return source
 
 
+def test_status_chip_repeated_under_name(signed_in, subject, db_session, data):
+    add_source(db_session, subject, 1, passages=1)
+    html = text(signed_in.get(url(subject)))
+    assert 'source-status-inline">Ready · 1 passage<' in html
+    assert html.count("Ready · 1 passage") == 2
+
+
 def post(client, subject, tail, **form):
     token = csrf_token(client, url(subject))
     return client.post(url(subject, tail), data={"csrf_token": token, **form})
