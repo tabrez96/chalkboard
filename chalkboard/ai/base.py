@@ -55,7 +55,7 @@ class OllamaUnreachable(OllamaError): ...
 
 
 class OllamaTimeout(OllamaError):
-    """The server accepted the request but did not answer in time; retried like other errors, never parked."""
+    """The server accepted the request but did not answer in time; the job fails at once, never retried or parked."""
 
 
 class FormatMismatch(OllamaError):

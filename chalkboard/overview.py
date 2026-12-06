@@ -1,6 +1,7 @@
 """The course overview: the job that writes it (outline, cited sentences, check, fitted hours) and how it is queued."""
 
 import dataclasses
+import time
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -31,6 +32,9 @@ NO_OUTLINE = "The model didn't return a chapter outline. Try again."
 PARENT_GONE = "The version this change was asked for no longer exists"
 STEP_FIND = "Finding passages"
 STEP_CHECK = "Checking every sentence"
+STEP_OUTLINE = "Planning the chapters"
+DEADLINE_SECONDS = 1800
+TOO_LONG = "Writing the overview took more than 30 minutes, so it was stopped. Try again, or choose a faster writing model in Settings."
 
 OUTLINE_SCHEMA = {
     "type": "object",
@@ -249,6 +253,12 @@ def generate_overview(ctx: JobContext) -> None:
         times_of(subject), subject.term_start, subject.term_end, subject.class_minutes
     )
 
+    deadline = time.monotonic() + DEADLINE_SECONDS
+
+    def on_time() -> None:
+        if time.monotonic() > deadline:
+            raise jobs.JobFailed(TOO_LONG)
+
     client = model_client(ctx.teacher, subject)
     try:
         ctx.progress(STEP_FIND, 0)
@@ -264,6 +274,7 @@ def generate_overview(ctx: JobContext) -> None:
             change_request,
             format_passages(passages),
         )
+        ctx.progress(STEP_OUTLINE, 5)
         chapters = parse_outline(client.generate(prompt, OUTLINE_SCHEMA), units)
         if not chapters:
             raise FormatMismatch(NO_OUTLINE)
@@ -276,6 +287,7 @@ def generate_overview(ctx: JobContext) -> None:
         )
         written = []
         for i, chapter in enumerate(chapters):
+            on_time()
             ctx.progress(f"Writing chapter {i + 1} of {n}", 10 + 60 * i // n)
             unit_title = unit_titles.get(chapter.unit_number, "")
             found = retrieve(
@@ -296,7 +308,12 @@ def generate_overview(ctx: JobContext) -> None:
         ctx.progress(STEP_CHECK, 75)
         sentences: list[DraftSentence] = []
         for i, (draft, found) in enumerate(written):
-            checked = check_sentences(client, draft, found)
+
+            def tick(i=i):
+                on_time()
+                ctx.progress(STEP_CHECK, 75 + 20 * i // n)
+
+            checked = check_sentences(client, draft, found, before_each=tick)
             sentences.extend(dataclasses.replace(s, item=i) for s in checked)
     finally:
         client.close()

@@ -1,3 +1,4 @@
+import types
 from datetime import date, time
 
 import pytest
@@ -281,12 +282,66 @@ def test_progress_steps(app, db_session, server, sourced, monkeypatch):
     monkeypatch.setattr(jobs.JobContext, "progress", record)
     server.generated = script(1, 1)
     run_overview(app, db_session, sourced)
-    assert steps == [
+    # The check step repeats once per sentence/citation pair; compare the order only.
+    order = [step for i, step in enumerate(steps) if i == 0 or step != steps[i - 1]]
+    assert order == [
         "Finding passages",
+        "Planning the chapters",
         "Writing chapter 1 of 2",
         "Writing chapter 2 of 2",
         "Checking every sentence",
     ]
+
+
+def test_overview_reports_planning_step(app, db_session, server, sourced, monkeypatch):
+    steps = []
+    original = jobs.JobContext.progress
+
+    def record(self, step, percent):
+        steps.append(step)
+        return original(self, step, percent)
+
+    monkeypatch.setattr(jobs.JobContext, "progress", record)
+    server.generated = script(1, 1)
+    run_overview(app, db_session, sourced)
+    assert steps.index(overview.STEP_OUTLINE) < steps.index("Writing chapter 1 of 2")
+
+
+def test_overview_stops_after_deadline(app, db_session, server, sourced, monkeypatch):
+    offset = [0.0]
+    monkeypatch.setattr(
+        overview,
+        "time",
+        types.SimpleNamespace(monotonic=lambda: offset[0]),
+    )
+    original = jobs.JobContext.progress
+
+    def jump(self, step, percent):
+        if step == overview.STEP_OUTLINE:
+            offset[0] = overview.DEADLINE_SECONDS + 1
+        return original(self, step, percent)
+
+    monkeypatch.setattr(jobs.JobContext, "progress", jump)
+    server.generated = script(1, 1)
+    job = run_overview(app, db_session, sourced)
+    assert (job.state, job.error) == ("failed", overview.TOO_LONG)
+    assert versions(db_session, sourced) == []
+
+
+def test_check_phase_updates_heartbeat(app, db_session, server, sourced, monkeypatch):
+    steps = []
+    original = jobs.JobContext.progress
+
+    def record(self, step, percent):
+        steps.append(step)
+        return original(self, step, percent)
+
+    monkeypatch.setattr(jobs.JobContext, "progress", record)
+    server.generated = script(1, 1)
+    run_overview(app, db_session, sourced)
+    pairs = sum(c[0].startswith("Does the passage support") for c in server.calls)
+    assert pairs > 0
+    assert steps.count(overview.STEP_CHECK) == 1 + pairs
 
 
 def test_unreachable_server_parks_and_stores_nothing(app, db_session, server, sourced):

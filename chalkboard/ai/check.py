@@ -1,6 +1,7 @@
 """The checker: one call per sentence and cited passage; unsupported sentences are flagged "Check this"."""
 
 import dataclasses
+from collections.abc import Callable
 
 from chalkboard.ai.base import FormatMismatch, LLMClient
 from chalkboard.ai.retrieve import Passage
@@ -38,7 +39,10 @@ def check_pair(client: LLMClient, sentence: str, passage: str) -> tuple[bool, st
 
 
 def check_sentences(
-    client: LLMClient, sentences: list[DraftSentence], passages: list[Passage]
+    client: LLMClient,
+    sentences: list[DraftSentence],
+    passages: list[Passage],
+    before_each: Callable[[], None] | None = None,
 ) -> list[DraftSentence]:
     by_chunk = {p.chunk_id: p for p in passages}
     out = []
@@ -48,6 +52,8 @@ def check_sentences(
             passage = by_chunk.get(chunk_id)
             if passage is None:
                 continue
+            if before_each is not None:
+                before_each()
             supported, reason = check_pair(client, sentence.text, passage.text)
             if not supported:
                 reasons.append(f"Source {passage.source_number}: {reason}")

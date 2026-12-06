@@ -24,6 +24,9 @@ EMBED_TIMEOUT = httpx.Timeout(
     120.0, connect=5.0
 )  # a batch of 16 chunks takes seconds, even on CPU
 HEALTH_TIMEOUT = httpx.Timeout(5.0)
+# Caps runaway structured output; the largest legitimate answer is 60 syllabus units or 30 chapters with
+# 200-character titles, about 4000 tokens.
+GENERATE_MAX_TOKENS = 8192
 TOO_SLOW = "The Ollama server took too long to answer. Try again."
 UNREADABLE = "Ollama sent an unreadable answer"
 
@@ -53,6 +56,7 @@ class OllamaClient:
         self.http = guarded_client(
             [config.url], transport=transport, base_url=config.url, timeout=TIMEOUT
         )
+        self._think_supported = True
 
     def _post(self, path: str, body: dict, timeout: httpx.Timeout = TIMEOUT) -> dict:
         try:
@@ -78,7 +82,20 @@ class OllamaClient:
         return data
 
     def _chat(self, body: dict) -> str:
-        data = self._post("/api/chat", body)
+        if self._think_supported:
+            try:
+                data = self._post("/api/chat", {**body, "think": False})
+            except OllamaError as exc:
+                text = str(exc)
+                if not (
+                    text.startswith("Ollama returned 400") and "think" in text.lower()
+                ):
+                    raise
+                # An older server or a model without thinking: stop sending the field.
+                self._think_supported = False
+                data = self._post("/api/chat", body)
+        else:
+            data = self._post("/api/chat", body)
         try:
             content = data["message"]["content"]
         except (KeyError, TypeError) as exc:
@@ -99,7 +116,7 @@ class OllamaClient:
                 "messages": [{"role": "user", "content": prompt}],
                 "stream": False,
                 "format": schema,
-                "options": {"temperature": 0},
+                "options": {"temperature": 0, "num_predict": GENERATE_MAX_TOKENS},
             }
         )
         try:

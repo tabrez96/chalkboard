@@ -78,6 +78,7 @@ Prerequisites: Docker with Compose, uv 0.13.9, Node.js (for `npx`).
 - Reset a password: `uv run flask --app chalkboard reset-password --email you@example.com`.
 - Run the worker locally: `uv run flask --app chalkboard worker` (Compose runs it as the `worker` service).
 - `uv run flask --app chalkboard worker --local-only` runs only the jobs that don't need Ollama (Compose runs it as `worker-local`).
+- `uv run flask --app chalkboard worker --embed-only` runs only the jobs that use just the embedding model: reading uploaded files and re-embedding (Compose runs it as `worker-embed`).
 - The backup integration test needs `pg_dump` and `pg_restore` 19 on `PATH`; it is skipped locally without them and always runs in CI.
 - Fonts: Inter and Raleway are bundled in `chalkboard/static/fonts/`; see its `README.md` for the source packages and licences.
 - Format: `uv run ruff format . && npx prettier@3.10.1 --write .`
@@ -100,7 +101,7 @@ Backups are `chalkboard-YYYYMMDD-HHMMSS.tar.gz` archives in the `backups` volume
 
 To restore into an empty database:
 
-1. `docker compose stop web worker worker-local`
+1. `docker compose stop web worker worker-local worker-embed`
 2. `docker compose exec db dropdb -U chalkboard chalkboard && docker compose exec db createdb -U chalkboard chalkboard`
 3. `docker compose run --rm web flask restore /app/backups/<file>`
 4. `docker compose up -d`

@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from chalkboard import jobs
 from chalkboard.ai import FACTORY_KEY, RedactingClient
@@ -195,3 +195,26 @@ def test_deleting_one_source_keeps_the_shared_reembed_job(
     db_session.refresh(second)
     assert db_session.get(Job, job_id) is not None
     assert second.job_id == job_id
+
+
+def test_reembed_stops_when_model_changes_again(
+    app, signed_in, db_session, teacher, server
+):
+    make_source(db_session, make_subject(db_session, teacher))
+    save(signed_in, confirm="1")
+    real = server.embed
+
+    def embed_then_switch(texts):
+        vectors = real(texts)
+        db_session.execute(
+            update(Teacher)
+            .where(Teacher.id == teacher.id)
+            .values(embed_model="newest-embed:1b")
+        )
+        db_session.commit()
+        return vectors
+
+    server.embed = embed_then_switch
+    assert jobs.run_once(app)
+    db_session.expire_all()
+    assert all(list(c.embedding) == ZERO for c in db_session.scalars(select(Chunk)))
