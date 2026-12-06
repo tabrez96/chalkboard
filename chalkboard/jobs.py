@@ -108,25 +108,29 @@ def enqueue(
     return job
 
 
-def claim(session: Session) -> tuple[Job, int] | None:
+def local_kinds() -> list[str]:
+    return [k.name for k in REGISTRY.values() if not k.needs_ollama]
+
+
+def claim(session: Session, local_only: bool = False) -> tuple[Job, int] | None:
     """Mark the next due job running; two workers never get the same one.
 
+    With `local_only`, only kinds that don't call Ollama are considered.
     Returns the job and its claim number, read while the row lock is held."""
     stale = func.now() - timedelta(seconds=STALE_AFTER_SECONDS)
-    job = session.scalar(
-        select(Job)
-        .where(
-            or_(
-                and_(
-                    Job.state.in_(("queued", "waiting_ollama")),
-                    Job.run_after <= func.now(),
-                ),
-                and_(Job.state == "running", Job.heartbeat_at < stale),
-            )
+    query = select(Job).where(
+        or_(
+            and_(
+                Job.state.in_(("queued", "waiting_ollama")),
+                Job.run_after <= func.now(),
+            ),
+            and_(Job.state == "running", Job.heartbeat_at < stale),
         )
-        .order_by(Job.run_after, Job.id)
-        .limit(1)
-        .with_for_update(skip_locked=True)
+    )
+    if local_only:
+        query = query.where(Job.kind.in_(local_kinds()))
+    job = session.scalar(
+        query.order_by(Job.run_after, Job.id).limit(1).with_for_update(skip_locked=True)
     )
     if job is None:
         session.rollback()
@@ -257,11 +261,11 @@ def execute(session: Session, job: Job, claimed: int) -> None:
     session.commit()
 
 
-def run_once(app: Flask) -> bool:
+def run_once(app: Flask, local_only: bool = False) -> bool:
     """Claim and run one job; False when none is due. One app context per job, so each gets a fresh session."""
     with app.app_context():
         session = get_session()
-        claimed = claim(session)
+        claimed = claim(session, local_only)
         if claimed is None:
             return False
         execute(session, *claimed)
