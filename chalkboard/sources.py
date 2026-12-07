@@ -142,12 +142,6 @@ def delete_source(session: Session, source: Source) -> None:
     path.unlink(missing_ok=True)
 
 
-def affected_plans(session: Session, source: Source) -> list[str]:
-    """Titles of approved plans that cite this source; their citations will show "source deleted"."""
-    # Plans don't exist yet; the plans ticket fills this in.
-    return []
-
-
 def status_label(source: Source) -> str:
     job = source.job
     if job is None or job.state == "done":
