@@ -76,9 +76,9 @@ Prerequisites: Docker with Compose, uv 0.13.9, Node.js (for `npx`).
 - Tests: `docker compose up -d db`, then `uv run pytest` (creates and drops `chalkboard_test`; override the URL with `CHALKBOARD_TEST_DATABASE_URL`). Rules only: `uv run pytest tests/rules`.
 - Create the first account: `uv run flask --app chalkboard create-teacher --email you@example.com --name "Your name"` (with Compose: `docker compose exec web flask --app chalkboard create-teacher ...`). It asks for the password twice.
 - Reset a password: `uv run flask --app chalkboard reset-password --email you@example.com`.
-- Run the worker locally: `uv run flask --app chalkboard worker` (Compose runs it as the `worker` service).
-- `uv run flask --app chalkboard worker --local-only` runs only the jobs that don't need Ollama (Compose runs it as `worker-local`).
-- `uv run flask --app chalkboard worker --embed-only` runs only the jobs that use just the embedding model: reading uploaded files and re-embedding (Compose runs it as `worker-embed`).
+- Run the worker locally: `uv run flask --app chalkboard worker` (Compose runs it as the `worker` service). It runs all jobs, with a separate lane for local jobs and one for reading uploaded files, so a long writing job does not hold up uploads.
+- `uv run flask --app chalkboard worker --local-only` runs only the jobs that don't need Ollama (optional extra capacity; Compose runs it as `worker-local`).
+- `uv run flask --app chalkboard worker --embed-only` runs only the jobs that use just the embedding model: reading uploaded files and re-embedding (optional extra capacity; Compose runs it as `worker-embed`).
 - The backup integration test needs `pg_dump` and `pg_restore` 19 on `PATH`; it is skipped locally without them and always runs in CI.
 - Fonts: Inter and Raleway are bundled in `chalkboard/static/fonts/`; see its `README.md` for the source packages and licences.
 - Format: `uv run ruff format . && npx prettier@3.10.1 --write .`

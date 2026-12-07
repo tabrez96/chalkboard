@@ -61,6 +61,10 @@ class OllamaTimeout(OllamaError):
     """The server accepted the request but did not answer in time; the job fails at once, never retried or parked."""
 
 
+class DeadlinePassed(OllamaTimeout):
+    """The time limit set with `limit_time` ran out before or during a call."""
+
+
 class FormatMismatch(OllamaError):
     """The server answered, but not in the requested JSON format."""
 

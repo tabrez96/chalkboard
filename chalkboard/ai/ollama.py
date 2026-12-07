@@ -6,6 +6,7 @@ import httpx
 from chalkboard.ai.base import (
     EMBED_DIMENSIONS,
     GENERATE_MAX_TOKENS,
+    DeadlinePassed,
     FormatMismatch,
     Health,
     HealthState,
@@ -57,13 +58,28 @@ class OllamaClient:
             [config.url], transport=transport, base_url=config.url, timeout=TIMEOUT
         )
         self._think_supported = True
+        self.deadline: float | None = None  # time.monotonic() value; see limit_time
+
+    def limit_time(self, seconds: float) -> None:
+        """Every later call fails with DeadlinePassed once `seconds` from now have passed."""
+        self.deadline = time.monotonic() + seconds
 
     def _post(self, path: str, body: dict, timeout: httpx.Timeout = TIMEOUT) -> dict:
+        limited = False
+        if self.deadline is not None:
+            left = self.deadline - time.monotonic()
+            if left <= 0:
+                raise DeadlinePassed(TOO_SLOW)
+            if left < timeout.read:
+                timeout = httpx.Timeout(left, connect=min(timeout.connect, left))
+                limited = True
         try:
             response = self.http.post(path, json=body, timeout=timeout)
         except httpx.ConnectTimeout as exc:
             raise OllamaUnreachable(str(exc)) from exc
         except httpx.TimeoutException as exc:
+            if limited:
+                raise DeadlinePassed(TOO_SLOW) from exc
             raise OllamaTimeout(TOO_SLOW) from exc
         except httpx.TransportError as exc:
             raise OllamaUnreachable(str(exc)) from exc

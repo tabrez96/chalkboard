@@ -7,7 +7,9 @@ from sqlalchemy import select
 
 from chalkboard import jobs, overview
 from chalkboard.ai import FACTORY_KEY, RedactingClient
+from chalkboard.ai.base import DeadlinePassed
 from chalkboard.ai.fake import FakeOllama
+from chalkboard.ai.ollama import TOO_SLOW
 from chalkboard.db import get_session
 from chalkboard.hours import class_count
 from chalkboard.models import (
@@ -531,3 +533,35 @@ def test_board_none_ignores_syllabus(app, db_session, server, sourced):
     assert "Unit 1:" not in outline_prompt(server)
     [version] = versions(db_session, sourced)
     assert all(i.unit_number is None for i in version.items)
+
+
+def install(app, fake):
+    app.extensions[FACTORY_KEY] = lambda config, redactor: RedactingClient(
+        fake, redactor
+    )
+
+
+def test_overview_sets_time_limit(app, db_session, sourced):
+    limits = []
+
+    class Limited(FakeOllama):
+        def limit_time(self, seconds):
+            limits.append(seconds)
+
+    install(app, Limited(generated=script(1, 1)))
+    run_overview(app, db_session, sourced)
+    assert limits == [overview.DEADLINE_SECONDS]
+
+
+def test_overview_fails_when_a_call_runs_past_deadline(app, db_session, sourced):
+    class Slow(FakeOllama):
+        def generate(self, prompt, schema, max_tokens=None):
+            if prompt.startswith("Write 2 to 4"):
+                raise DeadlinePassed(TOO_SLOW)
+            return super().generate(prompt, schema, max_tokens)
+
+    install(app, Slow(generated=script(1, 1)))
+    job = run_overview(app, db_session, sourced)
+    assert (job.state, job.error) == ("failed", overview.TOO_LONG)
+    assert job.attempts == 0
+    assert versions(db_session, sourced) == []

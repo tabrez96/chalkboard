@@ -5,13 +5,14 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from chalkboard import jobs
+from chalkboard import create_app, jobs, worker
 from chalkboard.ai.base import ModelMissing, OllamaTimeout, OllamaUnreachable
 from chalkboard.ai.ollama import TOO_SLOW
+from chalkboard.config import Settings
 from chalkboard.db import get_session
 from chalkboard.models import Job, Teacher
 from chalkboard.worker import run_worker
-from tests.conftest import sign_in
+from tests.conftest import TEST_DATABASE_URL, sign_in
 from tests.test_settings_ollama import serve
 
 LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
@@ -470,9 +471,9 @@ def test_status_of_other_teachers_job_is_404(client, db_session, teacher):
     assert client.get("/jobs/999999").status_code == 404
 
 
-def test_worker_loop_stops(app):
+def test_worker_loop_stops(threaded_app):
     stop = threading.Event()
-    thread = threading.Thread(target=run_worker, args=(app, 0.01, stop))
+    thread = threading.Thread(target=run_worker, args=(threaded_app, 0.01, stop))
     thread.start()
     stop.set()
     thread.join(2)
@@ -521,3 +522,68 @@ def test_unflushed_bad_row_is_retried(app, db_session, teacher):
         1,
         jobs.GENERIC_FAILURE,
     )
+
+
+@pytest.fixture
+def threaded_app(engine, committed_teacher):
+    """An app on its own connections: lane threads cannot share the per-test transaction."""
+    app = create_app(
+        Settings(database_url=TEST_DATABASE_URL, secret_key="test", daily_backup=False)
+    )
+    serve(app)
+    return app
+
+
+def run_lane_test(app, teacher_id, engine, second_kind, **options):
+    """A job of kind `slow` holds the main loop; a second job must still run in its own lane."""
+    entered, release, second_ran = (threading.Event() for _ in range(3))
+
+    def slow(ctx):
+        entered.set()
+        release.wait(30)
+
+    jobs.register("slow")(slow)
+    jobs.register(second_kind, **options)(lambda ctx: second_ran.set())
+    with Session(engine) as session:
+        jobs.enqueue(session, teacher_id, "slow")
+        session.commit()
+        jobs.enqueue(session, teacher_id, second_kind)
+        session.commit()
+    stop = threading.Event()
+    thread = threading.Thread(target=run_worker, args=(app, 0.01, stop))
+    thread.start()
+    try:
+        assert entered.wait(5)
+        assert second_ran.wait(5)
+        assert not release.is_set()
+    finally:
+        release.set()
+        stop.set()
+        thread.join(5)
+    assert not thread.is_alive()
+
+
+def test_default_worker_runs_embedding_lane(threaded_app, committed_teacher, engine):
+    run_lane_test(threaded_app, committed_teacher, engine, "emb", embed_only=True)
+
+
+def test_default_worker_runs_local_lane(threaded_app, committed_teacher, engine):
+    run_lane_test(threaded_app, committed_teacher, engine, "loc", needs_ollama=False)
+
+
+def test_flagged_worker_starts_no_lanes(threaded_app, monkeypatch):
+    started = []
+    monkeypatch.setattr(worker, "_lane", lambda *args: started.append(args))
+    stop = threading.Event()
+    stop.set()
+    run_worker(threaded_app, 0.01, stop, embed_only=True)
+    assert started == []
+
+
+def test_default_worker_starts_both_lanes(threaded_app, monkeypatch):
+    started = []
+    monkeypatch.setattr(worker, "_lane", lambda *args: started.append(args[3:]))
+    stop = threading.Event()
+    stop.set()
+    run_worker(threaded_app, 0.01, stop)
+    assert sorted(started) == [(False, True), (True, False)]

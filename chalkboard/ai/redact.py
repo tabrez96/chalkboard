@@ -108,5 +108,11 @@ class RedactingClient:
     def health(self) -> Health:
         return self._inner.health()  # sends no text
 
+    def limit_time(self, seconds: float) -> None:
+        # Fakes in tests have no time limit; only the real client needs one.
+        limit = getattr(self._inner, "limit_time", None)
+        if limit is not None:
+            limit(seconds)
+
     def close(self) -> None:
         self._inner.close()
