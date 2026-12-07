@@ -47,8 +47,17 @@ RETRY_PROMPT = (
 )
 
 
-def format_passages(passages: list[Passage]) -> str:
-    return "\n\n".join(f"[{p.label}] {p.text}" for p in passages)
+def _clip(text: str, max_words: int | None) -> str:
+    if max_words is None:
+        return text
+    words = text.split()
+    if len(words) <= max_words:
+        return text
+    return " ".join(words[:max_words]) + " …"
+
+
+def format_passages(passages: list[Passage], max_words: int | None = None) -> str:
+    return "\n\n".join(f"[{p.label}] {_clip(p.text, max_words)}" for p in passages)
 
 
 def parse_sentences(

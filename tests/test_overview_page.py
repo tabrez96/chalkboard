@@ -180,6 +180,11 @@ def test_progress_steps():
         ("done", ""),
         ("current", ""),
     ]
+    assert states(overview.STEP_OUTLINE) == [
+        ("done", ""),
+        ("current", "Planning the chapters"),
+        ("todo", ""),
+    ]
     assert progress_steps(SimpleNamespace(step=None), 1)[0][0] == (
         "Finding passages in your 1 source"
     )

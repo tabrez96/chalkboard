@@ -1,3 +1,4 @@
+import re
 import types
 from datetime import date, time
 
@@ -328,6 +329,56 @@ def test_overview_stops_after_deadline(app, db_session, server, sourced, monkeyp
     assert versions(db_session, sourced) == []
 
 
+def test_outline_prompt_uses_short_passages(app, db_session, server, subject):
+    words = [f"word{i}" for i in range(100)]
+    add_source(db_session, subject, 1, [" ".join(words)])
+    db_session.commit()
+    server.generated = script(1)
+    run_overview(app, db_session, subject)
+    prompt = outline_prompt(server)
+    assert " ".join(words[:60]) + " …" in prompt
+    assert "word60" not in prompt
+
+
+def test_outline_call_is_capped(app, db_session, server, sourced):
+    server.generated = script(1, 1)
+    run_overview(app, db_session, sourced)
+    assert server.max_tokens[0] == overview.OUTLINE_MAX_TOKENS
+
+
+def test_chapter_write_uses_chapter_k(app, db_session, server, subject):
+    add_source(db_session, subject, 1, [f"Fact number {i}." for i in range(10)])
+    db_session.commit()
+    server.generated = script(1)
+    run_overview(app, db_session, subject)
+    write = next(c[0] for c in server.calls if c[0].startswith("Write 2 to 4"))
+    labels = re.findall(r"^\[P\d+\]", write, re.MULTILINE)
+    assert 0 < len(labels) <= overview.CHAPTER_K
+
+
+def test_overview_stops_when_outline_ends_past_deadline(
+    app, db_session, server, sourced, monkeypatch
+):
+    offset = [0.0]
+    monkeypatch.setattr(
+        overview, "time", types.SimpleNamespace(monotonic=lambda: offset[0])
+    )
+    original = server.generate
+
+    def slow(prompt, schema, max_tokens=None):
+        result = original(prompt, schema, max_tokens)
+        if prompt.startswith("Plan the chapters"):
+            offset[0] = overview.DEADLINE_SECONDS + 1
+        return result
+
+    monkeypatch.setattr(server, "generate", slow)
+    server.generated = script(1, 1)
+    job = run_overview(app, db_session, sourced)
+    assert (job.state, job.error) == ("failed", overview.TOO_LONG)
+    assert versions(db_session, sourced) == []
+    assert not any(c[0].startswith("Write 2 to 4") for c in server.calls)
+
+
 def test_check_phase_updates_heartbeat(app, db_session, server, sourced, monkeypatch):
     steps = []
     original = jobs.JobContext.progress
@@ -353,8 +404,8 @@ def test_unreachable_server_parks_and_stores_nothing(app, db_session, server, so
 
 def test_server_lost_mid_job_parks_and_stores_nothing(app, db_session, sourced):
     class Dropping(FakeOllama):
-        def generate(self, prompt, schema):
-            answer = super().generate(prompt, schema)
+        def generate(self, prompt, schema, max_tokens=None):
+            answer = super().generate(prompt, schema, max_tokens)
             if len(self.calls) >= 2:
                 self.up = False
             return answer

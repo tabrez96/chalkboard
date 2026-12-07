@@ -11,7 +11,7 @@ from chalkboard import jobs
 from chalkboard.ai import model_client
 from chalkboard.ai.base import FormatMismatch
 from chalkboard.ai.check import check_sentences
-from chalkboard.ai.retrieve import TOP_K, retrieve
+from chalkboard.ai.retrieve import retrieve
 from chalkboard.ai.write import DraftSentence, format_passages, write_sentences
 from chalkboard.hours import fit_classes, hours_for
 from chalkboard.jobs import ACTIVE_STATES, JobContext
@@ -22,7 +22,13 @@ from chalkboard.syllabus import current_syllabus, unit_rows
 from chalkboard.timetable import budget, format_duration
 
 KIND = "generate_overview"
-OUTLINE_K = 16
+OUTLINE_K = 12
+# The outline needs each passage's topic, not its full text.
+OUTLINE_PASSAGE_WORDS = 60
+# 30 chapters with 200-character titles fit in about 2,500 tokens.
+OUTLINE_MAX_TOKENS = 3072
+# 2 to 4 sentences per chapter; four passages are enough and keep each call short.
+CHAPTER_K = 4
 MAX_CHAPTERS = 30
 MAX_SENTENCES = 4
 MAX_WEIGHT = 200.0
@@ -272,10 +278,12 @@ def generate_overview(ctx: JobContext) -> None:
             b.classes if b else None,
             parent,
             change_request,
-            format_passages(passages),
+            format_passages(passages, OUTLINE_PASSAGE_WORDS),
         )
         ctx.progress(STEP_OUTLINE, 5)
-        chapters = parse_outline(client.generate(prompt, OUTLINE_SCHEMA), units)
+        answer = client.generate(prompt, OUTLINE_SCHEMA, max_tokens=OUTLINE_MAX_TOKENS)
+        on_time()
+        chapters = parse_outline(answer, units)
         if not chapters:
             raise FormatMismatch(NO_OUTLINE)
 
@@ -295,7 +303,7 @@ def generate_overview(ctx: JobContext) -> None:
                 client,
                 subject.id,
                 f"{chapter.title} {unit_title}".strip(),
-                TOP_K,
+                CHAPTER_K,
             )
             sentences = write_sentences(
                 client,

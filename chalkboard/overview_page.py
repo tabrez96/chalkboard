@@ -109,6 +109,9 @@ def progress_steps(job: Job, source_count: int) -> list[tuple[str, str, str]]:
     detail = ""
     if step == overview.STEP_CHECK:
         states = ("done", "done", "current")
+    elif step == overview.STEP_OUTLINE:
+        states = ("done", "current", "todo")
+        detail = overview.STEP_OUTLINE
     elif step.startswith("Writing chapter "):
         states = ("done", "current", "todo")
         detail = step.removeprefix("Writing ").capitalize()

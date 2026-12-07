@@ -69,7 +69,7 @@ class Recorder:
     def __init__(self):
         self.seen = {}
 
-    def generate(self, prompt, schema):
+    def generate(self, prompt, schema, max_tokens=None):
         self.seen["generate"] = prompt
         return {"ok": True}
 

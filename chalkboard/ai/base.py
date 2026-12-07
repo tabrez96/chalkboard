@@ -4,11 +4,14 @@ from typing import Protocol, runtime_checkable
 
 EMBED_DIMENSIONS = 1024
 Vector = list[float]
+# Caps runaway structured output; the largest legitimate answer is 60 syllabus units or 30 chapters with
+# 200-character titles, about 4000 tokens.
+GENERATE_MAX_TOKENS = 8192
 
 
 @runtime_checkable
 class LLMClient(Protocol):
-    def generate(self, prompt: str, schema: dict) -> dict: ...
+    def generate(self, prompt: str, schema: dict, max_tokens: int = ...) -> dict: ...
 
     def chat(self, messages: list[dict[str, str]]) -> str: ...
 

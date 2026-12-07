@@ -10,7 +10,12 @@ from chalkboard.ai.base import (
     OllamaTimeout,
     OllamaUnreachable,
 )
-from chalkboard.ai.ollama import GENERATE_MAX_TOKENS, TOO_SLOW, OllamaClient
+from chalkboard.ai.ollama import (
+    CONTEXT_TOKENS,
+    GENERATE_MAX_TOKENS,
+    TOO_SLOW,
+    OllamaClient,
+)
 
 CONFIG = OllamaConfig("http://ollama.test:11434", "qwen3-embedding:0.6b", "qwen3.5:9b")
 
@@ -230,6 +235,22 @@ def test_generate_turns_thinking_off_and_caps_tokens():
     make(handler).generate("x", {"type": "object"})
     assert seen[0]["think"] is False
     assert seen[0]["options"]["num_predict"] == GENERATE_MAX_TOKENS
+
+
+def test_generate_sends_context_and_token_cap():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["options"])
+        return chat_answer("{}")
+
+    client = make(handler)
+    client.generate("x", {"type": "object"})
+    client.generate("x", {"type": "object"}, max_tokens=100)
+    assert seen[0]["num_predict"] == GENERATE_MAX_TOKENS
+    assert seen[0]["num_ctx"] == CONTEXT_TOKENS
+    assert seen[1]["num_predict"] == 100
+    assert seen[1]["num_ctx"] == CONTEXT_TOKENS
 
 
 def test_chat_turns_thinking_off():

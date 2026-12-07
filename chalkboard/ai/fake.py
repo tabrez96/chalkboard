@@ -16,7 +16,9 @@ class FakeLLM:
         self.responses = list(responses or [])
         self.calls: list[tuple[str, object]] = []
 
-    def generate(self, prompt: str, schema: dict) -> dict:
+    def generate(
+        self, prompt: str, schema: dict, max_tokens: int | None = None
+    ) -> dict:
         self.calls.append(("generate", prompt))
         return self.responses.pop(0) if self.responses else {}
 
@@ -45,16 +47,20 @@ class FakeOllama(FakeEmbedder):
         super().__init__()
         self.up = up
         self.generated = list(generated or [])
+        self.max_tokens: list[int | None] = []
 
     def embed(self, texts: list[str]) -> list[Vector]:
         if not self.up:
             raise OllamaUnreachable("down")
         return super().embed(texts)
 
-    def generate(self, prompt: str, schema: dict) -> dict:
+    def generate(
+        self, prompt: str, schema: dict, max_tokens: int | None = None
+    ) -> dict:
         if not self.up:
             raise OllamaUnreachable("down")
         self.calls.append([prompt])
+        self.max_tokens.append(max_tokens)
         return self.generated.pop(0) if self.generated else {}
 
     def health(self) -> Health:
