@@ -5,6 +5,7 @@ import httpx
 
 from chalkboard.ai.base import (
     EMBED_DIMENSIONS,
+    GENERATE_MAX_TOKENS,
     FormatMismatch,
     Health,
     HealthState,
@@ -24,9 +25,8 @@ EMBED_TIMEOUT = httpx.Timeout(
     120.0, connect=5.0
 )  # a batch of 16 chunks takes seconds, even on CPU
 HEALTH_TIMEOUT = httpx.Timeout(5.0)
-# Caps runaway structured output; the largest legitimate answer is 60 syllabus units or 30 chapters with
-# 200-character titles, about 4000 tokens.
-GENERATE_MAX_TOKENS = 8192
+# Ollama's default window is smaller than our prompts and silently drops their start (the instructions).
+CONTEXT_TOKENS = 8192
 TOO_SLOW = "The Ollama server took too long to answer. Try again."
 UNREADABLE = "Ollama sent an unreadable answer"
 
@@ -109,14 +109,20 @@ class OllamaClient:
             {"model": self.config.write_model, "messages": messages, "stream": False}
         )
 
-    def generate(self, prompt: str, schema: dict) -> dict:
+    def generate(
+        self, prompt: str, schema: dict, max_tokens: int = GENERATE_MAX_TOKENS
+    ) -> dict:
         content = self._chat(
             {
                 "model": self.config.write_model,
                 "messages": [{"role": "user", "content": prompt}],
                 "stream": False,
                 "format": schema,
-                "options": {"temperature": 0, "num_predict": GENERATE_MAX_TOKENS},
+                "options": {
+                    "temperature": 0,
+                    "num_predict": max_tokens,
+                    "num_ctx": CONTEXT_TOKENS,
+                },
             }
         )
         try:

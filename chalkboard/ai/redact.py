@@ -1,6 +1,6 @@
 import re
 
-from chalkboard.ai.base import Health, Vector
+from chalkboard.ai.base import GENERATE_MAX_TOKENS, Health, Vector
 
 TEACHER_PLACEHOLDER = "Teacher"
 SHARED_PLACEHOLDER = "Student"  # a name part two students share
@@ -91,8 +91,12 @@ class RedactingClient:
         self._inner = inner  # the real model client; private on purpose
         self.redactor = redactor
 
-    def generate(self, prompt: str, schema: dict) -> dict:
-        return self._inner.generate(self.redactor.redact(prompt), schema)
+    def generate(
+        self, prompt: str, schema: dict, max_tokens: int = GENERATE_MAX_TOKENS
+    ) -> dict:
+        return self._inner.generate(
+            self.redactor.redact(prompt), schema, max_tokens=max_tokens
+        )
 
     def chat(self, messages: list[dict[str, str]]) -> str:
         clean = [{**m, "content": self.redactor.redact(m["content"])} for m in messages]

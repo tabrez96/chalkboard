@@ -2,7 +2,12 @@ from chalkboard.ai.base import FormatMismatch
 from chalkboard.ai.check import NOT_SUPPORTED, UNCHECKED, check_sentences
 from chalkboard.ai.fake import FakeLLM
 from chalkboard.ai.retrieve import Passage
-from chalkboard.ai.write import DraftSentence, parse_sentences, write_sentences
+from chalkboard.ai.write import (
+    DraftSentence,
+    format_passages,
+    parse_sentences,
+    write_sentences,
+)
 
 PASSAGES = [
     Passage("P1", 11, 1, "Light bends.", None, None),
@@ -130,3 +135,17 @@ def test_checker_skips_unknown_chunk_and_cuts_long_reasons():
     llm = FakeLLM([{"supported": False, "reason": "x" * 500}])
     [checked] = check_sentences(llm, [DraftSentence("X.", (99, 11))], PASSAGES)
     assert checked.check_reason == "Source 1: " + "x" * 300
+
+
+def test_format_passages_clips_long_passages():
+    long = " ".join(f"w{i}" for i in range(100))
+    short = "ten words " * 5
+    passages = [
+        Passage("P1", 1, 1, long, None, None),
+        Passage("P2", 2, 1, short, None, None),
+    ]
+    clipped = format_passages(passages, max_words=60)
+    first, second = clipped.split("\n\n")
+    assert first == "[P1] " + " ".join(f"w{i}" for i in range(60)) + " …"
+    assert second == f"[P2] {short}"
+    assert format_passages(passages) == f"[P1] {long}\n\n[P2] {short}"
