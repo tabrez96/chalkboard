@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from chalkboard import jobs
 from chalkboard.ai import model_client
-from chalkboard.ai.base import FormatMismatch
+from chalkboard.ai.base import DeadlinePassed, FormatMismatch
 from chalkboard.ai.check import check_sentences
 from chalkboard.ai.retrieve import retrieve
 from chalkboard.ai.write import DraftSentence, format_passages, write_sentences
@@ -266,6 +266,7 @@ def generate_overview(ctx: JobContext) -> None:
             raise jobs.JobFailed(TOO_LONG)
 
     client = model_client(ctx.teacher, subject)
+    client.limit_time(DEADLINE_SECONDS)
     try:
         ctx.progress(STEP_FIND, 0)
         query = " ".join([subject.name, subject.grade, *(u.title for u in units)])
@@ -323,6 +324,8 @@ def generate_overview(ctx: JobContext) -> None:
 
             checked = check_sentences(client, draft, found, before_each=tick)
             sentences.extend(dataclasses.replace(s, item=i) for s in checked)
+    except DeadlinePassed as exc:
+        raise jobs.JobFailed(TOO_LONG) from exc
     finally:
         client.close()
 

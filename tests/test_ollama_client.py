@@ -5,6 +5,7 @@ import pytest
 
 from chalkboard.ai import HealthState, OllamaConfig
 from chalkboard.ai.base import (
+    DeadlinePassed,
     ModelMissing,
     OllamaError,
     OllamaTimeout,
@@ -295,3 +296,62 @@ def test_other_400_is_not_retried():
     with pytest.raises(OllamaError):
         make(handler).chat([])
     assert len(seen) == 1
+
+
+def read_timeouts(limit, calls):
+    """Run `calls` against a client with the given time limit; return the read timeout of each request."""
+    reads = []
+
+    def handler(request):
+        reads.append(request.extensions["timeout"]["read"])
+        if request.url.path == "/api/embed":
+            return httpx.Response(200, json={"embeddings": [[0.0] * 1024]})
+        return chat_answer("ok")
+
+    client = make(handler)
+    if limit is not None:
+        client.limit_time(limit)
+    calls(client)
+    return reads
+
+
+def test_time_limit_shortens_timeout():
+    (read,) = read_timeouts(30, lambda c: c.chat([]))
+    assert 0 < read <= 30
+
+
+def test_time_limit_keeps_normal_timeout_when_far_away():
+    def calls(client):
+        client.chat([])
+        client.embed(["a"])
+
+    assert read_timeouts(10_000, calls) == [600.0, 120.0]
+
+
+def test_passed_time_limit_sends_nothing():
+    seen = []
+    client = make(lambda request: seen.append(request) or chat_answer("{}"))
+    client.limit_time(-1)
+    with pytest.raises(DeadlinePassed):
+        client.generate("p", {})
+    assert seen == []
+
+
+def test_timeout_under_time_limit_is_deadline_passed():
+    def handler(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client = make(handler)
+    client.limit_time(30)
+    with pytest.raises(DeadlinePassed) as info:
+        client.chat([])
+    assert isinstance(info.value, OllamaTimeout)
+
+
+def test_timeout_without_limit_stays_too_slow():
+    def handler(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(OllamaTimeout) as info:
+        make(handler).chat([])
+    assert type(info.value) is OllamaTimeout
