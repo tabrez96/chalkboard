@@ -10,7 +10,11 @@ from chalkboard.ai import FACTORY_KEY, RedactingClient
 from chalkboard.ai.fake import FakeOllama
 from chalkboard.models import (
     AllowedSite,
+    Approval,
     Chunk,
+    Citation,
+    PlanVersion,
+    Sentence,
     Source,
     Subject,
     SyllabusUnit,
@@ -231,6 +235,29 @@ def test_delete_confirmation_lists_affected_plans(
     html = text(signed_in.get(url(subject, f"/{source.id}/delete")))
     assert "Chapter 2 · Motion" in html
     assert "source deleted" in html
+
+
+def test_delete_confirmation_lists_real_approved_plans(
+    signed_in, subject, data, db_session
+):
+    source = uploaded(signed_in, subject, db_session)
+    chunk = Chunk(source_id=source.id, position=0, text="hello", embedding=[0.1] * 1024)
+    plan = PlanVersion(subject_id=subject.id, kind="overview", number=1)
+    db_session.add_all([chunk, plan])
+    db_session.flush()
+    sentence = Sentence(version_id=plan.id, ordinal=0, text="Things move.")
+    db_session.add(sentence)
+    db_session.flush()
+    db_session.add_all(
+        [
+            Citation(sentence_id=sentence.id, chunk_id=chunk.id, source_number=1),
+            Approval(version_id=plan.id),
+        ]
+    )
+    db_session.commit()
+    html = text(signed_in.get(url(subject, f"/{source.id}/delete")))
+    assert "Course overview" in html
+    assert "Their citations will show" in html
 
 
 def test_delete_without_csrf_is_400(signed_in, subject, data, db_session):

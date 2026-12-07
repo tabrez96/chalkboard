@@ -5,6 +5,7 @@ import hashlib
 from dataclasses import dataclass
 from decimal import Decimal
 
+import sqlalchemy as sa
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -18,8 +19,12 @@ from chalkboard.jobs import ACTIVE_STATES, JobContext
 from chalkboard.models import (
     AddedChapter,
     Approval,
+    Chunk,
+    Citation,
     Job,
     PlanVersion,
+    Sentence,
+    Source,
     Subject,
 )
 from chalkboard.overview import NO_SOURCES, PARENT_GONE, STEP_CHECK, STEP_FIND
@@ -178,6 +183,79 @@ def chapter_list(session: Session, subject: Subject) -> list[ChapterEntry]:
             )
         )
     return entries
+
+
+OVERVIEW_LABEL = "Course overview"
+
+
+def affected_plans(session: Session, source: Source) -> list[str]:
+    """Approved plans with a sentence citing this source; their citations will show "source deleted"."""
+    cited = (
+        select(Sentence.version_id)
+        .join(Citation, Citation.sentence_id == Sentence.id)
+        .join(Chunk, Chunk.id == Citation.chunk_id)
+        .where(Chunk.source_id == source.id)
+    )
+    approved = select(Approval.version_id)
+    versions = session.scalars(
+        select(PlanVersion)
+        .where(
+            PlanVersion.subject_id == source.subject_id,
+            PlanVersion.id.in_(cited),
+            # A lesson split counts as approved when the chapter version it splits is.
+            sa.or_(
+                sa.and_(
+                    PlanVersion.kind.in_(("overview", "chapter")),
+                    PlanVersion.id.in_(approved),
+                ),
+                sa.and_(
+                    PlanVersion.kind == "lessons",
+                    PlanVersion.parent_version_id.in_(approved),
+                ),
+            ),
+        )
+        .options(selectinload(PlanVersion.items))
+        .order_by(PlanVersion.id)
+    ).all()
+    if not versions:
+        return []
+    subject = session.get(Subject, source.subject_id)
+    numbered = {
+        e.key: (n, e.title) for n, e in enumerate(chapter_list(session, subject), 1)
+    }
+    labels: list[str] = []
+    seen: set[object] = set()
+    for version in versions:
+        # One entry per plan, not per label: two chapters can share a title.
+        identity = (
+            "overview"
+            if version.kind == "overview"
+            else (version.kind, version.chapter_key)
+        )
+        if identity in seen:
+            continue
+        seen.add(identity)
+        labels.append(_plan_label(session, version, numbered))
+    return labels
+
+
+def _plan_label(
+    session: Session, version: PlanVersion, numbered: dict[str, tuple[int, str]]
+) -> str:
+    if version.kind == "overview":
+        return OVERVIEW_LABEL
+    if version.chapter_key in numbered:
+        n, title = numbered[version.chapter_key]
+        name = f"Chapter {n} · {title}"
+    else:
+        # The chapter is no longer in the course plan: name it by its own title, without a number.
+        chapter = (
+            version
+            if version.kind == "chapter"
+            else session.get(PlanVersion, version.parent_version_id)
+        )
+        name = chapter.items[0].title if chapter and chapter.items else "Chapter"
+    return f"{name} · lessons" if version.kind == "lessons" else name
 
 
 def next_chapter(entries: list[ChapterEntry]) -> ChapterEntry | None:

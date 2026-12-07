@@ -16,6 +16,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from chalkboard import jobs
 from chalkboard.auth import current_teacher
+from chalkboard.chapters import affected_plans
 from chalkboard.db import get_session
 from chalkboard.extract import kind_for
 from chalkboard.models import Chunk, Source
@@ -31,7 +32,6 @@ from chalkboard.sources import (
     MAX_UPLOAD_BYTES,
     UNSUPPORTED,
     UploadError,
-    affected_plans,
     clean_name,
     delete_source,
     status_label,
