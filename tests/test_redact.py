@@ -121,3 +121,59 @@ def test_regex_match_without_exact_spelling_does_not_raise():
     # IGNORECASE matches "ipek" against "İpek", but the casefolded forms differ.
     assert Redactor(["İpek"]).redact("ipek") == "Student A"
     assert Redactor(["Ipek"]).redact("İpek") == "Student A"
+
+
+class Echo:
+    def __init__(self, result):
+        self.result = result
+
+    def generate(self, prompt, schema, max_tokens=0):
+        return self.result
+
+
+def test_subject_name_words_not_redacted_alone():
+    r = Redactor(["Test Student One"], keep=["Test Physics"])
+    assert r.redact("Test Physics") == "Test Physics"
+    assert r.redact("Test Student One said") == "Student A said"
+
+
+def test_subject_word_that_is_a_student_name_is_still_redacted():
+    r = Redactor(["Art Smith"], keep=["Art"])
+    assert r.redact("How can Art practise shading?") == (
+        "How can Student A practise shading?"
+    )
+
+
+def test_case_only_variants_restore_one_spelling():
+    r = Redactor(["Test Student One"], keep=["Test Physics"])
+    spellings = r.redact_spelled("One coulomb is one unit.")[1]
+    assert r.restore_spelled("Student A coulomb", spellings) == "One coulomb"
+
+
+def test_placeholder_words_never_redacted_alone():
+    assert Redactor(["Test Student One"]).redact("Student work") == "Student work"
+
+
+def test_redact_spelled_records_spellings():
+    assert redactor().redact_spelled("leo and Leo Martins") == (
+        "Student A and Student A",
+        {"Student A": {"leo", "Leo Martins"}},
+    )
+
+
+def test_generate_restores_exact_spelling():
+    result = {"sentences": [{"text": "Student A charge", "passages": ["P1"]}], "n": 1}
+    client = RedactingClient(Echo(result), Redactor(["Test Two"]))
+    out = client.generate("a test charge", {})
+    assert out == {"sentences": [{"text": "test charge", "passages": ["P1"]}], "n": 1}
+
+
+def test_generate_restores_full_name_for_mixed_spellings():
+    client = RedactingClient(Echo({"t": "Student A"}), redactor())
+    assert client.generate("Leo and Leo Martins", {}) == {"t": "Leo Martins"}
+
+
+def test_generate_leaves_unused_placeholders():
+    out = {"t": "Teacher demonstrates; Student B"}
+    client = RedactingClient(Echo(out), redactor())
+    assert client.generate("no names here", {}) == out
