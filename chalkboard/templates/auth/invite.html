@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Accept invite{% endblock %}
+{% block body %}
+{% set messages = {
+  "invalid": "This invite link isn't valid. It may have been replaced by a newer invite: check your email for the latest one.",
+  "used": "This invite has already been used. Sign in with the email and password you chose.",
+  "cancelled": "This invite was cancelled. Ask the person who invited you to send a new one.",
+  "expired": "This invite has expired. Ask the person who invited you to send a new one.",
+} %}
+<main class="signin">
+  {% include "auth/_brand.html" %}
+  <section class="signin-panel">
+    <div class="signin-inner">
+      {% if state == "ok" %}
+      <h2>Join Chalkboard</h2>
+      <p class="muted">You were invited as <strong>{{ invite.email }}</strong>. Choose your name and a password.</p>
+      <form method="post" novalidate>
+        {{ form.csrf_token }}
+        {% for field, autocomplete in [(form.name, "name"), (form.password, "new-password"), (form.confirm, "new-password")] %}
+        <label for="{{ field.id }}">{{ field.label.text }}</label>
+        <input type="{{ 'text' if field is sameas form.name else 'password' }}" name="{{ field.name }}" id="{{ field.id }}" autocomplete="{{ autocomplete }}" required{% if field is sameas form.name %} value="{{ field.data or '' }}"{% endif %}{% if field.errors %} aria-invalid="true" aria-describedby="{{ field.id }}-error"{% endif %} />
+        {% if field.errors %}<p class="field-error" id="{{ field.id }}-error">{{ field.errors[0] }}</p>{% endif %}
+        {% endfor %}
+        <button type="submit" class="btn btn-primary btn-block">Create account and sign in</button>
+      </form>
+      {% else %}
+      <div class="alert alert-danger" role="alert">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+        <span>{{ messages.get(state, messages["invalid"]) }}</span>
+      </div>
+      <p class="hint"><a href="{{ url_for('auth.login') }}">Go to sign in</a></p>
+      {% endif %}
+    </div>
+  </section>
+</main>
+{% endblock %}
