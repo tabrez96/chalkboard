@@ -14,6 +14,7 @@ from chalkboard import (
     health,
     jobs,
     lessons,  # noqa: F401  (registers the split_chapter job)
+    mail,
     overview,  # noqa: F401  (registers the generate_overview job)
     overview_page,
     reembed,  # noqa: F401  (registers the reembed_all job)
@@ -39,6 +40,9 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
     app.extensions["chalkboard.settings"] = settings
+    app.extensions["chalkboard.mailer"] = lambda message: mail.send_mail(
+        settings, message
+    )
     app.config["MAX_CONTENT_LENGTH"] = (
         sources.MAX_REQUEST_BYTES
     )  # one 50 MB source file per request
@@ -60,6 +64,8 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.before_request(auth.require_sign_in)
     app.cli.add_command(cli.create_teacher)
     app.cli.add_command(cli.reset_password)
+    app.cli.add_command(cli.set_owner)
+    app.cli.add_command(cli.invite)
     app.cli.add_command(cli.worker)
     app.cli.add_command(cli.backup)
     app.cli.add_command(cli.restore)

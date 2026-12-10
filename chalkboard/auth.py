@@ -1,7 +1,9 @@
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from flask import (
     Blueprint,
+    after_this_request,
     current_app,
     g,
     redirect,
@@ -13,11 +15,13 @@ from flask import (
 from flask_wtf import FlaskForm
 from sqlalchemy import Select, select
 from wtforms import PasswordField, StringField
-from wtforms.validators import DataRequired, InputRequired
+from wtforms.validators import DataRequired, EqualTo, InputRequired, Length
 
+from chalkboard import invites
 from chalkboard.db import get_session
 from chalkboard.models import Teacher
 from chalkboard.passwords import (
+    MIN_LENGTH,
     check_unknown_user,
     hash_password,
     needs_rehash,
@@ -123,3 +127,64 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for("auth.login"))
+
+
+def strip(value):
+    return value.strip() if value else value
+
+
+class AcceptInviteForm(FlaskForm):
+    name = StringField(
+        "Your name",
+        filters=[strip],
+        validators=[DataRequired("Enter your name"), Length(max=100)],
+    )
+    password = PasswordField(
+        "Password",
+        validators=[
+            InputRequired("Choose a password"),
+            Length(min=MIN_LENGTH, message=f"Use at least {MIN_LENGTH} characters"),
+        ],
+    )
+    confirm = PasswordField(
+        "Confirm password",
+        validators=[EqualTo("password", message="The passwords don't match")],
+    )
+
+
+def invite_page(state: str, form=None, invite=None, status: int = 200):
+    page = render_template("auth/invite.html", state=state, form=form, invite=invite)
+    return page, status
+
+
+@bp.route("/invite/<token>", methods=["GET", "POST"])
+@public
+def accept_invite(token):
+    @after_this_request
+    def no_referrer(response):
+        # The token is in the URL, so never pass it on in a Referer header.
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    db = get_session()
+    now = datetime.now(UTC)
+    invite = invites.find_by_token(db, token)
+    state = invites.link_state(db, invite, now)
+    if state != "ok":
+        return invite_page(state, status=404 if state == "invalid" else 410)
+    form = AcceptInviteForm()
+    if request.method == "POST":
+        if not form.validate_on_submit():
+            return invite_page("ok", form, invite, 400)
+        try:
+            teacher = invites.accept_invite(
+                db, invite, form.name.data, form.password.data, now
+            )
+        except invites.InviteError as exc:
+            return invite_page(str(exc), status=410)
+        db.commit()
+        session.clear()
+        session["teacher_id"] = teacher.id
+        session.permanent = True
+        return redirect(url_for("subjects.index"))
+    return invite_page("ok", form, invite)

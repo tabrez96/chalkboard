@@ -584,7 +584,8 @@ h2 {
   margin-bottom: 14px;
 }
 
-.site-add input[type="text"] {
+.site-add input[type="text"],
+.site-add input[type="email"] {
   flex: 1;
   min-width: 0;
   height: 40px;
@@ -598,6 +599,12 @@ h2 {
 
 .site-add input[aria-invalid="true"] {
   border-color: var(--danger);
+}
+
+.invite-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .site-add .field-error {

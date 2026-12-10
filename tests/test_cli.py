@@ -57,3 +57,56 @@ def test_reset_password_unknown(app):
     )
     assert result.exit_code == 1
     assert "No teacher with that email." in result.output
+
+
+def owners(db_session):
+    return set(
+        db_session.scalars(select(Teacher.email).where(Teacher.is_owner.is_(True)))
+    )
+
+
+def test_first_created_teacher_is_owner(app, db_session):
+    result = invoke(
+        app,
+        ["create-teacher", "--email", "a@example.com", "--name", "A"],
+        "longpassword",
+    )
+    assert "(owner)" in result.output
+    assert owners(db_session) == {"a@example.com"}
+
+
+def test_second_teacher_not_owner(app, db_session, owner):
+    result = invoke(
+        app,
+        ["create-teacher", "--email", "b@example.com", "--name", "B"],
+        "longpassword",
+    )
+    assert result.exit_code == 0
+    assert "(owner)" not in result.output
+    assert owners(db_session) == {"aamina@example.com"}
+
+
+def test_set_owner_moves_ownership(app, db_session, owner):
+    db_session.add(Teacher(email="b@example.com", name="B", password_hash="x"))
+    db_session.commit()
+    runner = app.test_cli_runner()
+    result = runner.invoke(args=["set-owner", "B@Example.com"])
+    assert result.exit_code == 0
+    db_session.expire_all()
+    assert owners(db_session) == {"b@example.com"}
+    result = runner.invoke(args=["set-owner", "nobody@example.com"])
+    assert result.exit_code == 1
+    assert "No teacher" in result.output
+
+
+def test_invite_command_sends(app, db_session, teacher, outbox):
+    runner = app.test_cli_runner()
+    result = runner.invoke(args=["invite", "New@Example.com"])
+    assert result.exit_code == 0
+    assert len(outbox) == 1
+    assert outbox[0]["To"] == "new@example.com"
+    assert "expires on" in result.output
+    result = runner.invoke(args=["invite", "aamina@example.com"])
+    assert result.exit_code == 1
+    assert "already has an account" in result.output
+    assert len(outbox) == 1

@@ -50,8 +50,16 @@ class Teacher(Base):
     allow_any_site: Mapped[bool] = mapped_column(server_default=sa.false())
     # S08 "Assistant may search the web": allows the Sources + web scope on S06.
     web_search_enabled: Mapped[bool] = mapped_column(server_default=sa.false())
+    # Exactly one owner per server (uq_teachers_owner); only the owner sees Invites on S08.
+    is_owner: Mapped[bool] = mapped_column(server_default=sa.false())
 
     __table_args__ = (
+        Index(
+            "uq_teachers_owner",
+            "is_owner",
+            unique=True,
+            postgresql_where=sa.text("is_owner"),
+        ),
         CheckConstraint("theme IN ('light', 'dark', 'system')", name="theme"),
         CheckConstraint(
             "ollama_status IN ('unknown', 'ok', 'unreachable', 'model_missing')",
@@ -74,6 +82,38 @@ class AllowedSite(Base):
     )
 
     __table_args__ = (UniqueConstraint("teacher_id", "domain"),)
+
+
+class Invite(Base):
+    __tablename__ = "invites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # Normalised like Teacher.email.
+    email: Mapped[str] = mapped_column(String(254))
+    # sha256 hex of the link token; the token itself is only ever in the email.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # None when sent with `flask invite`, or once the inviter's account is gone.
+    invited_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teachers.id", ondelete="SET NULL")
+    )
+    invited_by: Mapped[Teacher | None] = relationship()
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        # One open invite per email; sending again replaces its link.
+        Index(
+            "uq_invites_open_email",
+            "email",
+            unique=True,
+            postgresql_where=sa.text("accepted_at IS NULL AND cancelled_at IS NULL"),
+        ),
+    )
 
 
 SUBJECT_COLOURS = (

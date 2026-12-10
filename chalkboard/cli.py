@@ -1,13 +1,15 @@
 import logging
 import signal
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 
 import click
 from flask import current_app
 from flask.cli import with_appcontext
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
+from chalkboard import invites, mail
 from chalkboard.backup import BackupError, create_backup, restore_backup
 from chalkboard.db import get_session
 from chalkboard.models import Teacher
@@ -38,9 +40,53 @@ def create_teacher(email, name, password):
     if _find(email) is not None:
         raise click.ClickException("A teacher with that email already exists.")
     db = get_session()
-    db.add(Teacher(email=email, name=name, password_hash=hash_password(password)))
+    first = db.scalar(select(func.count()).select_from(Teacher)) == 0
+    db.add(
+        Teacher(
+            email=email,
+            name=name,
+            password_hash=hash_password(password),
+            is_owner=first,
+        )
+    )
     db.commit()
-    click.echo(f"Created teacher {email}.")
+    click.echo(f"Created teacher {email}{' (owner)' if first else ''}.")
+
+
+@click.command("set-owner")
+@click.argument("email")
+@with_appcontext
+def set_owner(email):
+    """Make a teacher the owner, who can invite other teachers."""
+    email = normalise_email(email)
+    teacher = _find(email)
+    if teacher is None:
+        raise click.ClickException("No teacher with that email.")
+    db = get_session()
+    db.execute(update(Teacher).values(is_owner=False))
+    db.flush()
+    teacher.is_owner = True
+    db.commit()
+    click.echo(f"{email} is now the owner.")
+
+
+@click.command("invite")
+@click.argument("email")
+@with_appcontext
+def invite(email):
+    """Email an invite to join this server."""
+    settings = current_app.extensions["chalkboard.settings"]
+    db = get_session()
+    try:
+        sent = invites.send_invite(
+            db, email, None, settings.base_url, mail.deliver, datetime.now(UTC)
+        )
+    except (invites.InviteError, mail.MailError) as exc:
+        db.rollback()
+        raise click.ClickException(str(exc)) from exc
+    db.commit()
+    d = sent.expires_at
+    click.echo(f"Invite sent to {sent.email}. The link expires on {d.day} {d:%b %Y}.")
 
 
 @click.command("reset-password")

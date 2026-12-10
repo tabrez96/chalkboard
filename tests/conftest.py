@@ -70,6 +70,8 @@ def make_app(db_connection):
         Settings(database_url=TEST_DATABASE_URL, secret_key="test", daily_backup=False)
     )
     app.config["TESTING"] = True
+    app.extensions["chalkboard.outbox"] = []
+    app.extensions["chalkboard.mailer"] = app.extensions["chalkboard.outbox"].append
     # Route every request's session into the per-test transaction; commits become savepoints.
     app.extensions[SESSIONMAKER_KEY] = sessionmaker(
         bind=db_connection,
@@ -97,6 +99,18 @@ def teacher(db_session):
         password_hash=hash_password("correct horse"),
     )
     db_session.add(teacher)
+    db_session.commit()
+    return teacher
+
+
+@pytest.fixture
+def outbox(app):
+    return app.extensions["chalkboard.outbox"]
+
+
+@pytest.fixture
+def owner(db_session, teacher):
+    teacher.is_owner = True
     db_session.commit()
     return teacher
 

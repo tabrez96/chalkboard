@@ -35,7 +35,7 @@
         <span class="hint">Changing the embedding model re-reads all sources.</span>
       </div>
     </form>
-    {% for message in get_flashed_messages() %}
+    {% for message in get_flashed_messages(category_filter=["message"]) %}
     <p class="banner banner-info" role="status">{{ message }}</p>
     {% endfor %}
     {% if result and result.state.value == "ok" %}
@@ -157,6 +157,46 @@
       </div>
     </form>
   </section>
+  {% if g.teacher.is_owner %}
+  <section class="card card-invites" aria-labelledby="invites-title">
+    <h2 id="invites-title">Invites</h2>
+    <p class="card-sub">Invite a teacher by email. The link works once and expires after 7 days.</p>
+    {% for message in get_flashed_messages(category_filter=["invite"]) %}
+    <p class="banner banner-info" role="status">{{ message }}</p>
+    {% endfor %}
+    {% if invite_rows %}
+    <ul class="site-list">
+      {% for invite, expired, expires in invite_rows %}
+      <li>
+        {{ icon("send", 16) }}
+        <div>
+          <span class="site-name">{{ invite.email }}</span>
+          {% if expired %}<span class="chip chip-flag">Expired</span>{% else %}<span class="site-use">Expires {{ expires }}</span>{% endif %}
+        </div>
+        <div class="invite-actions">
+          <form method="post" action="{{ url_for('settings.resend_invite', invite_id=invite.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn btn-ghost">Resend</button>
+          </form>
+          <form method="post" action="{{ url_for('settings.cancel_invite', invite_id=invite.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="icon-btn" aria-label="Cancel the invite to {{ invite.email }}" data-tip="Cancel invite">{{ icon("trash", 16) }}</button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="card-sub">No open invites.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('settings.send_invite') }}" class="site-add" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <input id="invite-email" name="email" type="email" placeholder="name@school.org" aria-label="Invite by email" value="{{ invite_email }}"{% if invite_error %} aria-invalid="true" aria-describedby="invite-email-error"{% endif %} />
+      <button type="submit" class="btn">Send invite</button>
+      {% if invite_error %}<p class="field-error" id="invite-email-error">{{ invite_error }}</p>{% endif %}
+    </form>
+  </section>
+  {% endif %}
   <section class="card" aria-labelledby="guide-title">
     <h2 id="guide-title">Teacher guide</h2>
     <p class="card-sub">Setup and a normal teaching day on one page. Send it to a teacher or print it.</p>

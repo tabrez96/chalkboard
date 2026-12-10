@@ -101,7 +101,13 @@ def test_logout(client, teacher):
 
 
 def test_every_page_requires_sign_in(app, client):
-    skipped = {"static", "auth.login", "health.healthz", "guide.show"}
+    skipped = {
+        "static",
+        "auth.login",
+        "auth.accept_invite",
+        "health.healthz",
+        "guide.show",
+    }
     checked = 0
     for rule in app.url_map.iter_rules():
         if rule.endpoint in skipped or "GET" not in rule.methods:

@@ -214,3 +214,39 @@ def test_0012_downgrades_and_upgrades():
         with admin.connect() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
         admin.dispose()
+
+
+def test_0017_marks_lowest_id_teacher_as_owner():
+    base = make_url(TEST_DATABASE_URL)
+    url = base.set(database=base.database.removesuffix("_test") + "_migrations_test")
+    url_text = url.render_as_string(hide_password=False)
+    recreate_database(url_text)
+    run_migrations(url_text)
+    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    cfg.attributes["database_url"] = url_text
+    engine = create_engine(url)
+    try:
+        command.downgrade(cfg, "0016")
+        with engine.begin() as conn:
+            for email in ("first@example.com", "second@example.com"):
+                conn.execute(
+                    text(
+                        "INSERT INTO teachers (email, password_hash, name) "
+                        "VALUES (:email, 'x', 'T')"
+                    ),
+                    {"email": email},
+                )
+        command.upgrade(cfg, "head")
+        with engine.connect() as conn:
+            owners = conn.execute(
+                text("SELECT email FROM teachers WHERE is_owner")
+            ).scalars()
+            assert list(owners) == ["first@example.com"]
+    finally:
+        engine.dispose()
+        admin = create_engine(
+            url.set(database="postgres"), isolation_level="AUTOCOMMIT"
+        )
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
+        admin.dispose()

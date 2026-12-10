@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from wtforms import StringField, ValidationError
 from wtforms.validators import URL, AnyOf, DataRequired, Length, Regexp
 
-from chalkboard import jobs
+from chalkboard import invites, jobs, mail
 from chalkboard.ai import (
     Health,
     OllamaConfig,
@@ -31,7 +31,7 @@ from chalkboard.auth import current_teacher, is_safe_next, teacher_select
 from chalkboard.backup import backup_time, latest_backup
 from chalkboard.data_deletion import delete_everything, delete_subject, subject_counts
 from chalkboard.db import get_session
-from chalkboard.models import AllowedSite, Job, Subject, Teacher
+from chalkboard.models import AllowedSite, Invite, Job, Subject, Teacher
 from chalkboard.reembed import has_chunks, start_reembed
 from chalkboard.sites import (
     ADD_MESSAGE,
@@ -183,6 +183,21 @@ def last_backup_line(moment: datetime | None, now: datetime) -> str:
     return f"Last backup: {moment.day} {moment:%b}, {moment:%H:%M} · daily"
 
 
+def require_owner() -> Teacher:
+    teacher = current_teacher()
+    if not teacher.is_owner:
+        abort(404)
+    return teacher
+
+
+def invite_rows(now: datetime) -> list[tuple[Invite, bool, str]]:
+    rows = []
+    for invite in invites.open_invites(get_session()):
+        d = invite.expires_at.astimezone()
+        rows.append((invite, invites.is_expired(invite, now), f"{d.day} {d:%b}"))
+    return rows
+
+
 def render_settings(
     form: OllamaForm,
     result: Health | None = None,
@@ -192,6 +207,8 @@ def render_settings(
     delete_form: DeleteAllForm | None = None,
     confirm_subject: Subject | None = None,
     confirm_embed: OllamaConfig | None = None,
+    invite_error: str | None = None,
+    invite_email: str = "",
 ):
     session = get_session()
     teacher = current_teacher()
@@ -223,6 +240,9 @@ def render_settings(
                 subject_counts(session, confirm_subject) if confirm_subject else None
             ),
             confirm_embed=confirm_embed,
+            invite_rows=invite_rows(datetime.now(UTC)) if teacher.is_owner else [],
+            invite_error=invite_error,
+            invite_email=invite_email,
         ),
         status,
     )
@@ -450,3 +470,74 @@ def delete_everything_route():
     delete_everything(get_session(), teacher)
     flash("Deleted all your data.")
     return redirect(url_for("settings.show"))
+
+
+def invites_home():
+    return redirect(url_for("settings.show", _anchor="invites-title"))
+
+
+def open_invite(invite_id: int) -> Invite:
+    invite = get_session().get(Invite, invite_id)
+    if invite is None or invite.accepted_at or invite.cancelled_at:
+        abort(404)
+    return invite
+
+
+@bp.post("/invites", endpoint="send_invite")
+def send_invite_route():
+    if not FlaskForm().validate_on_submit():
+        abort(400)
+    teacher = require_owner()
+    session = get_session()
+    email = request.form.get("email", "")
+    base_url = current_app.extensions["chalkboard.settings"].base_url
+    try:
+        invite = invites.send_invite(
+            session, email, teacher, base_url, mail.deliver, datetime.now(UTC)
+        )
+    except (invites.InviteError, mail.MailError) as exc:
+        session.rollback()
+        return render_settings(
+            OllamaForm.from_config(config_for(teacher)),
+            invite_error=str(exc),
+            invite_email=email,
+            status=400,
+        )
+    session.commit()
+    flash(f"Invite sent to {invite.email}.", "invite")
+    return invites_home()
+
+
+@bp.post("/invites/<int:invite_id>/resend", endpoint="resend_invite")
+def resend_invite_route(invite_id: int):
+    if not FlaskForm().validate_on_submit():
+        abort(400)
+    require_owner()
+    session = get_session()
+    invite = open_invite(invite_id)
+    email = invite.email
+    base_url = current_app.extensions["chalkboard.settings"].base_url
+    try:
+        invites.resend_invite(
+            session, invite, base_url, mail.deliver, datetime.now(UTC)
+        )
+    except mail.MailError as exc:
+        session.rollback()
+        flash(str(exc), "invite")
+        return invites_home()
+    session.commit()
+    flash(f"Invite sent again to {email}.", "invite")
+    return invites_home()
+
+
+@bp.post("/invites/<int:invite_id>/cancel", endpoint="cancel_invite")
+def cancel_invite_route(invite_id: int):
+    if not FlaskForm().validate_on_submit():
+        abort(400)
+    require_owner()
+    session = get_session()
+    invite = open_invite(invite_id)
+    invites.cancel_invite(session, invite, datetime.now(UTC))
+    session.commit()
+    flash(f"Cancelled the invite to {invite.email}.", "invite")
+    return invites_home()
