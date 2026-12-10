@@ -55,11 +55,15 @@ def init_app(app: Flask) -> None:
 def names_for(teacher: Teacher, subject: Subject | None) -> Redactor:
     # A subject's own students; with no subject, every student of the account.
     query = select(Student.name).order_by(Student.id)
+    session = get_session()
     if subject is not None:
         query = query.where(Student.subject_id == subject.id)
+        keep = [subject.name]
     else:
         query = query.join(Subject).where(Subject.teacher_id == teacher.id)
-    return Redactor(list(get_session().scalars(query)), teacher.name)
+        subject_names = select(Subject.name).where(Subject.teacher_id == teacher.id)
+        keep = list(session.scalars(subject_names))
+    return Redactor(list(session.scalars(query)), teacher.name, keep=keep)
 
 
 def model_client(

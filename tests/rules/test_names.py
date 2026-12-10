@@ -269,3 +269,27 @@ def test_no_student_name_reaches_model_in_any_flow(
                 rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE
             ), term
     assert any("Student A" in t for t in sent)
+
+
+def test_subject_name_word_shared_with_student_reaches_model(app, db_session, teacher):
+    row = Subject(
+        teacher_id=teacher.id, name="Test Physics", class_minutes=60, colour="#0E7A64"
+    )
+    row.students = [Student(name="Test Student One")]
+    db_session.add(row)
+    db_session.commit()
+    captured: list[str] = []
+    app.extensions[TRANSPORT_KEY] = recording_transport(captured)
+    with app.test_request_context():
+        from flask import g
+
+        g.teacher = teacher
+        client_ = model_client(teacher, row)
+        client_.generate(
+            "Unit 3 of Test Physics. Test Student One asked.", {"type": "object"}
+        )
+        client_.close()
+    assert len(captured) == 1
+    assert "Test Physics" in captured[0]
+    assert "Student A asked" in captured[0]
+    assert "Student One" not in captured[0]
