@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Forgot password{% endblock %}
+{% block body %}
+<main class="signin">
+  {% include "auth/_brand.html" %}
+  <section class="signin-panel">
+    <div class="signin-inner">
+      {% if sent %}
+      <h2>Check your email</h2>
+      <p class="muted" role="status">{{ message }} It expires in 1 hour.</p>
+      {% else %}
+      <h2>Reset your password</h2>
+      <p class="muted">Enter the email you sign in with. We'll email you a link to set a new password.</p>
+      <form method="post" novalidate>
+        {{ form.csrf_token }}
+        <label for="email">Email</label>
+        <input type="email" name="email" id="email" autocomplete="username" required autofocus value="{{ form.email.data or '' }}"{% if form.email.errors %} aria-invalid="true" aria-describedby="email-error"{% endif %} />
+        {% if form.email.errors %}<p class="field-error" id="email-error">{{ form.email.errors[0] }}</p>{% endif %}
+        <button type="submit" class="btn btn-primary btn-block">Send link</button>
+      </form>
+      {% endif %}
+      <p class="hint"><a href="{{ url_for('auth.login') }}">Back to sign in</a></p>
+    </div>
+  </section>
+</main>
+{% endblock %}

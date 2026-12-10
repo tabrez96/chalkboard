@@ -27,7 +27,6 @@ def test_login_page_renders(client):
     for text in (
         "Welcome back",
         "Sign in",
-        "flask reset-password",
         'name="csrf_token"',
     ):
         assert text in html
@@ -105,6 +104,8 @@ def test_every_page_requires_sign_in(app, client):
         "static",
         "auth.login",
         "auth.accept_invite",
+        "resets.forgot",
+        "resets.reset",
         "health.healthz",
         "guide.show",
     }

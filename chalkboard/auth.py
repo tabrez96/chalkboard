@@ -13,7 +13,7 @@ from flask import (
     url_for,
 )
 from flask_wtf import FlaskForm
-from sqlalchemy import Select, select
+from sqlalchemy import Select, select, update
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, EqualTo, InputRequired, Length
 
@@ -46,7 +46,8 @@ def require_sign_in():
     teacher_id = session.get("teacher_id")
     if teacher_id:
         g.teacher = get_session().get(Teacher, teacher_id)
-        if g.teacher is None:
+        if g.teacher is None or session.get("epoch", 0) != g.teacher.session_epoch:
+            g.teacher = None
             session.clear()
     if request.endpoint is None:
         return None
@@ -59,6 +60,13 @@ def require_sign_in():
             target = request.full_path if request.query_string else request.path
         return redirect(url_for("auth.login", next=target))
     return None
+
+
+def sign_in(teacher: Teacher) -> None:
+    session.clear()
+    session["teacher_id"] = teacher.id
+    session["epoch"] = teacher.session_epoch
+    session.permanent = True
 
 
 def current_teacher() -> Teacher:
@@ -111,11 +119,18 @@ def login():
             check_unknown_user(form.password.data)
         elif verify_password(teacher.password_hash, form.password.data):
             if needs_rehash(teacher.password_hash):
-                teacher.password_hash = hash_password(form.password.data)
+                # Only replace the hash we verified, so a reset that landed meanwhile stays.
+                verified_hash = teacher.password_hash
+                db.execute(
+                    update(Teacher)
+                    .where(
+                        Teacher.id == teacher.id,
+                        Teacher.password_hash == verified_hash,
+                    )
+                    .values(password_hash=hash_password(form.password.data))
+                )
                 db.commit()
-            session.clear()
-            session["teacher_id"] = teacher.id
-            session.permanent = True
+            sign_in(teacher)
             target = request.args.get("next")
             return redirect(target if is_safe_next(target) else home_url(teacher))
     if request.method == "POST":
@@ -183,8 +198,6 @@ def accept_invite(token):
         except invites.InviteError as exc:
             return invite_page(str(exc), status=410)
         db.commit()
-        session.clear()
-        session["teacher_id"] = teacher.id
-        session.permanent = True
+        sign_in(teacher)
         return redirect(url_for("subjects.index"))
     return invite_page("ok", form, invite)
