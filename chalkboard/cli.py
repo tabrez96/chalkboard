@@ -101,6 +101,7 @@ def reset_password(email, password):
     if teacher is None:
         raise click.ClickException("No teacher with that email.")
     teacher.password_hash = hash_password(password)
+    teacher.session_epoch += 1
     get_session().commit()
     click.echo(f"Password reset for {email}.")
 

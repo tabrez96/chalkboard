@@ -18,6 +18,7 @@ from chalkboard import (
     overview,  # noqa: F401  (registers the generate_overview job)
     overview_page,
     reembed,  # noqa: F401  (registers the reembed_all job)
+    reset_page,
     settings_page,
     shell,
     sources,
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> Flask:
     csrf.init_app(app)
     app.register_blueprint(health.bp)
     app.register_blueprint(auth.bp)
+    app.register_blueprint(reset_page.bp)
     app.register_blueprint(guide.bp)
     app.register_blueprint(subjects.bp)
     app.register_blueprint(students.bp)

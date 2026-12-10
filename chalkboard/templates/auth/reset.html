@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Set a new password{% endblock %}
+{% block body %}
+{% set messages = {
+  "invalid": "This reset link isn't valid. It may have been replaced by a newer one: check your email for the latest link.",
+  "used": "This reset link has already been used. Ask for a new one if you still need it.",
+  "expired": "This reset link has expired. Ask for a new one.",
+} %}
+<main class="signin">
+  {% include "auth/_brand.html" %}
+  <section class="signin-panel">
+    <div class="signin-inner">
+      {% if state == "ok" %}
+      <h2>Set a new password</h2>
+      <p class="muted">For <strong>{{ email }}</strong>. Use at least {{ min_length }} characters.</p>
+      <form method="post" novalidate>
+        {{ form.csrf_token }}
+        {% for field in [form.password, form.confirm] %}
+        <label for="{{ field.id }}">{{ field.label.text }}</label>
+        <input type="password" name="{{ field.name }}" id="{{ field.id }}" autocomplete="new-password" required{% if field.errors %} aria-invalid="true" aria-describedby="{{ field.id }}-error"{% endif %} />
+        {% if field.errors %}<p class="field-error" id="{{ field.id }}-error">{{ field.errors[0] }}</p>{% endif %}
+        {% endfor %}
+        <button type="submit" class="btn btn-primary btn-block">Save password and sign in</button>
+      </form>
+      {% else %}
+      <div class="alert alert-danger" role="alert">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+        <span>{{ messages.get(state, messages["invalid"]) }}</span>
+      </div>
+      <p class="hint"><a href="{{ url_for('resets.forgot') }}">Ask for a new link</a></p>
+      <p class="hint"><a href="{{ url_for('auth.login') }}">Go to sign in</a></p>
+      {% endif %}
+    </div>
+  </section>
+</main>
+{% endblock %}

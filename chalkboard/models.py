@@ -52,6 +52,8 @@ class Teacher(Base):
     web_search_enabled: Mapped[bool] = mapped_column(server_default=sa.false())
     # Exactly one owner per server (uq_teachers_owner); only the owner sees Invites on S08.
     is_owner: Mapped[bool] = mapped_column(server_default=sa.false())
+    # Stored in the session cookie at sign-in; raising it signs out every existing session (auth.require_sign_in).
+    session_epoch: Mapped[int] = mapped_column(server_default="0")
 
     __table_args__ = (
         Index(
@@ -138,6 +140,27 @@ subject_sites = Table(
         primary_key=True,
     ),
 )
+
+
+class PasswordReset(Base):
+    __tablename__ = "password_resets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Every accepted "Forgot password?" request, known email or not; the rate limits count these rows.
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Normalised like Teacher.email.
+    email: Mapped[str] = mapped_column(String(254))
+    ip: Mapped[str] = mapped_column(String(45))
+    # None when no account has that email: nothing is sent.
+    teacher_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teachers.id", ondelete="CASCADE")
+    )
+    teacher: Mapped[Teacher | None] = relationship()
+    # sha256 hex of the link token, set by the worker when it sends the email.
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Subject(Base):

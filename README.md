@@ -76,6 +76,7 @@ Prerequisites: Docker with Compose, uv 0.13.9, Node.js (for `npx`).
 - Tests: `docker compose up -d db`, then `uv run pytest` (creates and drops `chalkboard_test`; override the URL with `CHALKBOARD_TEST_DATABASE_URL`). Rules only: `uv run pytest tests/rules`.
 - Create the first account: `uv run flask --app chalkboard create-teacher --email you@example.com --name "Your name"` (with Compose: `docker compose exec web flask --app chalkboard create-teacher ...`). It asks for the password twice.
 - The first account created is the owner. Only the owner sees the Invites card in Settings. Move ownership with `flask --app chalkboard set-owner <email>`; send an invite from the server with `flask --app chalkboard invite <email>` (the link works once and expires after 7 days).
+- "Forgot password?" on Sign in emails a one-time link that expires after 1 hour. It uses the same SMTP settings, and the email is sent by the worker (`worker-local`). Requests are limited to 3 per email and 10 per IP per hour; behind a reverse proxy every request has the proxy's IP, so the IP limit then covers the whole server.
 - Reset a password: `uv run flask --app chalkboard reset-password --email you@example.com`.
 - Run the worker locally: `uv run flask --app chalkboard worker` (Compose runs it as the `worker` service). It runs all jobs, with a separate lane for local jobs and one for reading uploaded files, so a long writing job does not hold up uploads.
 - `uv run flask --app chalkboard worker --local-only` runs only the jobs that don't need Ollama (optional extra capacity; Compose runs it as `worker-local`).
@@ -121,7 +122,7 @@ Configuration (environment variables):
 - `CHALKBOARD_WRITE_MODEL`: writing model (default `qwen3.5:9b`); Settings can override it.
 - `CHALKBOARD_SEARXNG_URL`: address of the SearXNG server (default `http://localhost:8888`; Compose sets `http://searxng:8080`).
 - `CHALKBOARD_BASE_URL`: public address of this server (default `http://localhost:8000`); invite links are built from it, e.g. `https://chalkboard.example.org`.
-- `CHALKBOARD_SMTP_HOST`, `CHALKBOARD_SMTP_PORT` (default `587`): the mail server used to send invites, e.g. `smtp.example.org`. Without a host, invites can't be sent.
+- `CHALKBOARD_SMTP_HOST`, `CHALKBOARD_SMTP_PORT` (default `587`): the mail server used to send invites, e.g. `smtp.example.org`. Without a host, invites and password reset emails can't be sent.
 - `CHALKBOARD_SMTP_SECURITY`: `starttls` (default), `ssl` or `none`.
 - `CHALKBOARD_SMTP_USERNAME`, `CHALKBOARD_SMTP_PASSWORD`: sign-in for the mail server; leave the username empty for none.
 - `CHALKBOARD_SMTP_PASSWORD_FILE`: path to a file holding the password (e.g. a Docker secret); wins over `CHALKBOARD_SMTP_PASSWORD`.
