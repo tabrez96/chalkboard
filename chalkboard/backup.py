@@ -185,6 +185,11 @@ def restore_backup(settings: Settings, session: Session, archive: Path) -> None:
     session.rollback()
     if tables:
         raise BackupError(NOT_EMPTY)
+    # Restored account ids can be reused, so no personal export may outlive a restore.
+    try:
+        shutil.rmtree(settings.backup_dir / "exports")
+    except FileNotFoundError:
+        pass
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         try:

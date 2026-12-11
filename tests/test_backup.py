@@ -150,6 +150,24 @@ def test_restore_refuses_non_empty_database(db_session, tmp_path):
     assert not (tmp_path / "data").exists()
 
 
+def test_restore_clears_personal_exports(empty_session, tmp_path):
+    connection, url = empty_session
+    exports = tmp_path / "backups" / "exports" / "2"
+    exports.mkdir(parents=True)
+    (exports / "chalkboard-my-data-20261201-090000.zip").write_bytes(b"zip")
+    junk = tmp_path / "junk.tar.gz"
+    junk.write_bytes(b"not a tar")
+    settings = Settings(
+        database_url=url, data_dir=tmp_path / "data", backup_dir=tmp_path / "backups"
+    )
+    with (
+        Session(connection) as session,
+        pytest.raises(BackupError, match=NOT_A_BACKUP),
+    ):
+        restore_backup(settings, session, junk)
+    assert not (tmp_path / "backups" / "exports").exists()
+
+
 @pytest.fixture
 def empty_session():
     url = TEST_DATABASE_URL.replace("_test", "_empty_test")
@@ -203,8 +221,8 @@ def test_back_up_now_archive_restores_into_empty_database(tmp_path):
     with engine.begin() as connection:
         teacher_id = connection.execute(
             text(
-                "INSERT INTO teachers (email, name, password_hash) "
-                "VALUES ('aamina@example.com', 'Aamina', :h) RETURNING id"
+                "INSERT INTO teachers (email, name, password_hash, is_owner) "
+                "VALUES ('aamina@example.com', 'Aamina', :h, true) RETURNING id"
             ),
             {"h": hash_password("correct horse")},
         ).scalar_one()
