@@ -14,12 +14,12 @@ from flask import (
     url_for,
 )
 from flask_wtf import FlaskForm
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from wtforms import StringField, ValidationError
 from wtforms.validators import URL, AnyOf, DataRequired, Length, Regexp
 
-from chalkboard import invites, jobs, mail
+from chalkboard import invites, jobs, mail, my_data
 from chalkboard.ai import (
     Health,
     OllamaConfig,
@@ -160,8 +160,30 @@ class DeleteAllForm(FlaskForm):
 
 
 def backups_allowed() -> bool:
-    # Archives hold every account, so only a single-account server offers them in the browser.
-    return get_session().scalar(select(func.count()).select_from(Teacher)) == 1
+    # Archives hold every account, so only the owner may make or download them in the browser.
+    return current_teacher().is_owner
+
+
+def latest_export_job() -> Job | None:
+    return get_session().scalar(
+        teacher_select(Job)
+        .where(Job.kind == "export_data")
+        .order_by(Job.id.desc())
+        .limit(1)
+    )
+
+
+def my_data_context() -> dict:
+    settings = current_app.extensions["chalkboard.settings"]
+    latest = my_data.latest_export(my_data.export_dir(settings, current_teacher().id))
+    job = latest_export_job()
+    moment = my_data.export_time(latest) if latest else None
+    return {
+        "export_job": job,
+        "export_active": job is not None and job.state in jobs.ACTIVE_STATES,
+        "export_failed": job is not None and job.state == "failed",
+        "export_ready": f"{moment.day} {moment:%b}, {moment:%H:%M}" if moment else None,
+    }
 
 
 def active_backup_job() -> Job | None:
@@ -212,7 +234,12 @@ def render_settings(
 ):
     session = get_session()
     teacher = current_teacher()
-    latest = latest_backup(current_app.extensions["chalkboard.settings"].backup_dir)
+    allowed = backups_allowed()
+    latest = (
+        latest_backup(current_app.extensions["chalkboard.settings"].backup_dir)
+        if allowed
+        else None
+    )
     return (
         render_template(
             "settings/index.html",
@@ -225,12 +252,17 @@ def render_settings(
             .scalars(teacher_select(AllowedSite).order_by(AllowedSite.domain))
             .all(),
             site_subjects=subjects_by_site(teacher),
-            backups_allowed=backups_allowed(),
-            backup_line=last_backup_line(
-                backup_time(latest) if latest else None, datetime.now()
+            backups_allowed=allowed,
+            backup_line=(
+                last_backup_line(
+                    backup_time(latest) if latest else None, datetime.now()
+                )
+                if allowed
+                else None
             ),
             has_backup=latest is not None,
-            backup_job=active_backup_job(),
+            backup_job=active_backup_job() if allowed else None,
+            **my_data_context(),
             subjects=session.scalars(
                 teacher_select(Subject).order_by(Subject.name)
             ).all(),
@@ -427,6 +459,42 @@ def download_backup():
         as_attachment=True,
         download_name=latest.name,
         mimetype="application/gzip",
+    )
+
+
+@bp.get("/my-data")
+def my_data_status():
+    return render_template("settings/_my_data.html", **my_data_context())
+
+
+@bp.post("/my-data")
+def export_my_data():
+    if not FlaskForm().validate_on_submit():
+        abort(400)
+    session = get_session()
+    # Serialises double clicks: the second request waits here, then sees the queued job.
+    session.execute(
+        select(Teacher.id)
+        .where(Teacher.id == current_teacher().id)
+        .with_for_update(key_share=True)
+    )
+    if not my_data_context()["export_active"]:
+        jobs.enqueue(session, current_teacher().id, "export_data")
+        session.commit()
+    return redirect(url_for("settings.show", _anchor="backups-title"))
+
+
+@bp.get("/my-data/download")
+def download_my_data():
+    settings = current_app.extensions["chalkboard.settings"]
+    latest = my_data.latest_export(my_data.export_dir(settings, current_teacher().id))
+    if latest is None:
+        abort(404)
+    return send_file(
+        latest.resolve(),
+        as_attachment=True,
+        download_name=latest.name,
+        mimetype="application/zip",
     )
 
 

@@ -20,7 +20,7 @@ def folder(app, tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def signed_in(client, teacher):
+def signed_in(client, owner):
     sign_in(client)
     return client
 
@@ -88,18 +88,22 @@ def test_download_latest(signed_in, folder):
     )
 
 
-def test_backups_hidden_with_two_accounts(signed_in, folder, db_session):
+def test_owner_keeps_backups_with_two_accounts(signed_in, folder, db_session):
     db_session.add(
         Teacher(email="b@example.com", name="B", password_hash=hash_password("x" * 12))
     )
     db_session.commit()
     (folder / archive_name(NOON)).write_bytes(b"x")
     html = page(signed_in)
-    assert "flask backup" in html
-    assert "Back up now" not in html
-    assert "Download latest" not in html
-    assert post_backup(signed_in).status_code == 403
-    assert signed_in.get("/settings/backups/latest").status_code == 403
+    assert "Back up now" in html
+    assert "Download latest" in html
+    assert "Download my data" in html
+
+
+def test_backups_forbidden_for_single_non_owner(client, teacher, folder):
+    sign_in(client)
+    assert post_backup(client).status_code == 403
+    assert client.get("/settings/backups/latest").status_code == 403
 
 
 def test_backup_job_survives_lock_held(app, signed_in, folder, db_session, monkeypatch):

@@ -1,5 +1,8 @@
 """Delete one subject, or all of a teacher's data, together with the stored files."""
 
+import shutil
+
+from flask import current_app
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -12,6 +15,7 @@ from chalkboard.models import (
     Subject,
     Teacher,
 )
+from chalkboard.my_data import export_dir
 from chalkboard.sources import data_dir
 
 
@@ -56,6 +60,10 @@ def delete_subject(session: Session, subject: Subject) -> None:
 
 
 def delete_everything(session: Session, teacher: Teacher) -> None:
+    # Waits for a running export to publish (it holds a share lock on this row), so none lands later.
+    session.execute(
+        select(Teacher.id).where(Teacher.id == teacher.id).with_for_update()
+    )
     ids = select(Subject.id).where(Subject.teacher_id == teacher.id)
     session.execute(ids.order_by(Subject.id).with_for_update())
     paths = session.scalars(select(Source.file_path).where(Source.subject_id.in_(ids)))
@@ -70,3 +78,9 @@ def delete_everything(session: Session, teacher: Teacher) -> None:
     session.commit()
     session.expire_all()
     _remove_files(paths)
+    try:
+        shutil.rmtree(
+            export_dir(current_app.extensions["chalkboard.settings"], teacher.id)
+        )
+    except FileNotFoundError:
+        pass

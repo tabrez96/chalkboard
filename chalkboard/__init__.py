@@ -15,6 +15,7 @@ from chalkboard import (
     jobs,
     lessons,  # noqa: F401  (registers the split_chapter job)
     mail,
+    my_data,  # noqa: F401  (registers the export_data job)
     overview,  # noqa: F401  (registers the generate_overview job)
     overview_page,
     reembed,  # noqa: F401  (registers the reembed_all job)

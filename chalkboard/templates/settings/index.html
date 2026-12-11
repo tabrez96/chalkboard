@@ -61,8 +61,8 @@
   </section>
   <section class="card" aria-labelledby="backups-title">
     <h2 id="backups-title">Backups</h2>
-    <p class="card-sub">{{ backup_line }}</p>
     {% if backups_allowed %}
+    <p class="card-sub">{{ backup_line }} · whole server</p>
     {% if backup_job %}
     {% with job=backup_job, active=True %}{% include "jobs/_status.html" %}{% endwith %}
     {% else %}
@@ -74,9 +74,8 @@
       {% if has_backup %}<a class="btn btn-ghost" href="{{ url_for('settings.download_backup') }}">Download latest</a>{% endif %}
     </div>
     {% endif %}
-    {% else %}
-    <p class="card-sub">Backups cover every account on this server. Run <code>flask backup</code> on the server.</p>
     {% endif %}
+    {% include "settings/_my_data.html" %}
   </section>
   <section class="card card-delete" aria-labelledby="delete-title">
     <h2 id="delete-title">Delete data</h2>

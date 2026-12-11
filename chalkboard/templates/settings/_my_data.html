@@ -1,0 +1,16 @@
+<div class="my-data" id="my-data"{% if export_active %} hx-get="{{ url_for('settings.my_data_status') }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <p class="card-sub">Your subjects, sources, plans, students and timetable as a zip.</p>
+  {% if export_active %}
+  {% with job=export_job, active=False %}{% include "jobs/_status.html" %}{% endwith %}
+  {% else %}
+  {% if export_failed %}<p class="job-error" role="alert">{{ export_job.error or "Something went wrong. Try again." }}</p>{% endif %}
+  <div class="actions">
+    <form method="post" action="{{ url_for('settings.export_my_data') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button class="btn" type="submit">Download my data</button>
+    </form>
+    {% if export_ready %}<a class="btn btn-ghost" href="{{ url_for('settings.download_my_data') }}">Download zip</a>
+    <span class="hint">Made {{ export_ready }}</span>{% endif %}
+  </div>
+  {% endif %}
+</div>

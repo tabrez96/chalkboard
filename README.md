@@ -99,7 +99,9 @@ These rules hold for every release; each is guarded by tests in `tests/rules/`. 
 
 ## Backups and restore
 
-Backups are `chalkboard-YYYYMMDD-HHMMSS.tar.gz` archives in the `backups` volume: a `db.dump` of the database plus the `data/` folder with your source files. The worker makes one every day and keeps the newest 14. To make one now: `docker compose exec web flask backup` (or **Back up now** in Settings, when the server has a single account).
+Backups are `chalkboard-YYYYMMDD-HHMMSS.tar.gz` archives in the `backups` volume: a `db.dump` of the database plus the `data/` folder with your source files. The worker makes one every day and keeps the newest 14. To make one now: `docker compose exec web flask backup` (or **Back up now** in Settings, shown to the owner only).
+
+Every teacher can use **Download my data** in Settings > Backups to get a zip of their own subjects, sources, plan versions, students and timetable (`manifest.json` lists everything). The newest zip is kept in `backups/exports/<account id>/`, and **Delete everything** removes it.
 
 To restore into an empty database:
 
@@ -108,7 +110,7 @@ To restore into an empty database:
 3. `docker compose run --rm web flask restore /app/backups/<file>`
 4. `docker compose up -d`
 
-`flask restore` refuses a database that already has tables.
+`flask restore` refuses a database that already has tables. It also deletes the `backups/exports/` folder, because restored account ids can be reused.
 
 Configuration (environment variables):
 
