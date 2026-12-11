@@ -151,6 +151,8 @@ def status_label(source: Source) -> str:
         return BLOCKED if job.error == BLOCKED else UNREADABLE
     if job.state == "waiting_ollama":
         return WAITING
+    if jobs.queued_behind(job):
+        return jobs.QUEUED_BEHIND
     return f"Reading · {job.progress}%"
 
 

@@ -277,3 +277,21 @@ def test_ingest_embeds_again_when_model_changes_meanwhile(
     # The first client is the job runner's health check; then one stale read and one with the new model.
     assert models[1:] == ["qwen3-embedding:0.6b", "other-embed:1b"]
     assert len(chunks_of(db_session, source)) == source.passages
+
+
+def test_status_label_queued_behind_other_teachers(app, db_session, subject, data):
+    source = upload(app, db_session, subject)
+    other = Teacher(email="b@example.com", name="B", password_hash="x")
+    db_session.add(other)
+    db_session.commit()
+    db_session.add(
+        jobs.Job(
+            teacher_id=other.id,
+            kind="ingest_source",
+            state="running",
+            heartbeat_at=func.now(),
+        )
+    )
+    db_session.commit()
+    with app.app_context():
+        assert status_label(source) == "Queued behind other teachers"

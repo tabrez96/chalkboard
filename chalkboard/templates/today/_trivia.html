@@ -66,7 +66,7 @@
   </ol>
   {% endif %}
   {% if trivia_job %}
-  <p class="trivia-progress" role="status">{{ trivia_job.step or "Queued" }}{% if trivia_job.state == "running" %} · {{ trivia_job.progress }}%{% endif %}{% if trivia_job.state == "waiting_ollama" %} · waiting for Ollama{% endif %}</p>
+  <p class="trivia-progress" role="status">{{ "Queued behind other teachers" if queued_behind(trivia_job) else (trivia_job.step or "Queued") }}{% if trivia_job.state == "running" %} · {{ trivia_job.progress }}%{% endif %}{% if trivia_job.state == "waiting_ollama" %} · waiting for Ollama{% endif %}</p>
   {% endif %}
   {% if trivia_error %}<p class="job-error" role="alert">{{ trivia_error }}</p>{% endif %}
   {% if trivia %}<p class="hint">New questions come only from this lesson's sources. No student names are shown here or sent to the model.</p>{% endif %}

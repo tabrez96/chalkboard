@@ -54,6 +54,10 @@ class Teacher(Base):
     is_owner: Mapped[bool] = mapped_column(server_default=sa.false())
     # Stored in the session cookie at sign-in; raising it signs out every existing session (auth.require_sign_in).
     session_epoch: Mapped[int] = mapped_column(server_default="0")
+    # When the worker last started one of this teacher's Ollama jobs; the oldest goes next (jobs.claim).
+    last_job_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
     __table_args__ = (
         Index(
