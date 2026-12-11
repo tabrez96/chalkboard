@@ -30,3 +30,5 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     # Public address of this server; invite links are built from it, never from the request's Host header.
     base_url: str = "http://localhost:8000"
+    # Address shown on the Terms and Privacy pages; empty shows "ask the person who invited you".
+    contact_email: str = ""

@@ -72,6 +72,7 @@
       <span class="avatar" aria-hidden="true">{{ g.teacher.name[:1] }}</span>
       <span class="label"><strong>{{ g.teacher.name }}</strong><span>{{ g.teacher.email }}</span></span>
     </div>
+    <p class="label legal-links"><a href="{{ url_for('legal.terms') }}">Terms</a> · <a href="{{ url_for('legal.privacy') }}">Privacy</a></p>
   </div>
   </div>
 </aside>

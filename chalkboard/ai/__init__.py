@@ -53,14 +53,17 @@ def init_app(app: Flask) -> None:
 
 
 def names_for(teacher: Teacher, subject: Subject | None) -> Redactor:
-    # A subject's own students; with no subject, every student of the account.
-    query = select(Student.name).order_by(Student.id)
+    # Every student of the account, so a name from another subject is redacted too.
     session = get_session()
+    query = (
+        select(Student.name)
+        .join(Subject)
+        .where(Subject.teacher_id == teacher.id)
+        .order_by(Student.id)
+    )
     if subject is not None:
-        query = query.where(Student.subject_id == subject.id)
         keep = [subject.name]
     else:
-        query = query.join(Subject).where(Subject.teacher_id == teacher.id)
         subject_names = select(Subject.name).where(Subject.teacher_id == teacher.id)
         keep = list(session.scalars(subject_names))
     return Redactor(list(session.scalars(query)), teacher.name, keep=keep)

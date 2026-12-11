@@ -102,6 +102,26 @@
       <button class="btn btn-danger" type="submit">Delete everything</button>
       <span class="hint" id="delete-hint">Type DELETE to confirm. Your account stays; older backups keep a copy until they are rotated out.</span>
     </form>
+    {% if account_blocked %}
+    <div class="delete-row">
+      <div class="field">
+        <strong>My account</strong>
+        <p class="hint">You run this server for {{ account_blocked }} other teacher{{ "s" if account_blocked != 1 }}, so your account can't be deleted while they have accounts.</p>
+      </div>
+    </div>
+    {% else %}
+    <form method="post" action="{{ url_for('settings.delete_account_route') }}" class="delete-row" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% set account_message = account_error or (account_form.confirm.errors[0] if account_form.confirm.errors) %}
+      <div class="field">
+        <label for="account-confirm">My account</label>
+        <input id="account-confirm" name="confirm" type="text" autocomplete="off" aria-describedby="account-hint{% if account_message %} account-confirm-error{% endif %}"{% if account_message %} aria-invalid="true"{% endif %} />
+        {% if account_message %}<p class="field-error" id="account-confirm-error">{{ account_message }}</p>{% endif %}
+      </div>
+      <button class="btn btn-danger" type="submit">Delete my account</button>
+      <span class="hint" id="account-hint">Type DELETE to confirm. Removes all your data and your sign-in. Older backups keep a copy until they are rotated out.</span>
+    </form>
+    {% endif %}
   </section>
 </div>
 <div class="settings-side">

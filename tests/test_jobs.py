@@ -1,8 +1,9 @@
 import threading
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from chalkboard import create_app, jobs, worker
@@ -704,3 +705,15 @@ def test_status_partial_queued_without_others(client, db_session, teacher):
     signed_in(client, teacher)
     text = client.get(f"/jobs/{job.id}").get_data(as_text=True)
     assert "Queued" in text and "behind" not in text
+
+
+def test_execute_skips_job_of_deleted_teacher(app, db_session, teacher):
+    jobs.register("demo")(lambda ctx: pytest.fail("handler must not run"))
+    make_job(db_session, teacher)
+    claimed, claims = jobs.claim(db_session)
+    seen = SimpleNamespace(id=claimed.id, kind="demo", teacher_id=teacher.id)
+    db_session.execute(delete(Teacher).where(Teacher.id == teacher.id))
+    db_session.commit()
+    db_session.expunge_all()
+    jobs.execute(db_session, seen, claims)
+    assert db_session.scalar(select(func.count()).select_from(Job)) == 0

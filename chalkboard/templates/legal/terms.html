@@ -1,0 +1,25 @@
+{% extends "legal/_page.html" %}
+{% block title %}Terms{% endblock %}
+{% block heading %}Terms{% endblock %}
+{% block content %}
+<section class="card" aria-labelledby="what-title">
+  <h2 id="what-title">What Chalkboard is</h2>
+  <p>Chalkboard is free. It is invite-only: you can use it because the person who runs this server invited you. It is run by that person, the owner, on their own servers, not by a company.</p>
+</section>
+<section class="card" aria-labelledby="account-title">
+  <h2 id="account-title">Your account</h2>
+  <p>Keep your password to yourself. The owner can invite and remove teachers and can reset passwords from the server.</p>
+</section>
+<section class="card" aria-labelledby="material-title">
+  <h2 id="material-title">Your material</h2>
+  <p>Only add sources you are allowed to use for teaching. Chalkboard shows which source every sentence came from, but you check and approve every plan before you teach it.</p>
+</section>
+<section class="card" aria-labelledby="guarantees-title">
+  <h2 id="guarantees-title">No guarantees</h2>
+  <p>Chalkboard is offered as it is, with no warranty. The AI can be wrong: read what it writes before you use it.</p>
+</section>
+<section class="card" aria-labelledby="leaving-title">
+  <h2 id="leaving-title">Leaving</h2>
+  <p>You can download your data and delete your account at any time in Settings. See <a href="{{ url_for('legal.privacy') }}">Privacy</a>.</p>
+</section>
+{% endblock %}

@@ -1,5 +1,6 @@
 """Delete one subject, or all of a teacher's data, together with the stored files."""
 
+import errno
 import shutil
 
 from flask import current_app
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from chalkboard.models import (
     AllowedSite,
+    Invite,
     Job,
     PlanVersion,
     Source,
@@ -46,6 +48,10 @@ def _run(session: Session, statement) -> None:
 
 
 def delete_subject(session: Session, subject: Subject) -> None:
+    # Waits for a running export to publish (same lock order as delete_everything), so its zip is discarded.
+    session.execute(
+        select(Teacher.id).where(Teacher.id == subject.teacher_id).with_for_update()
+    )
     # The lock an upload holds while it writes its file: no source can slip in after the paths are read.
     session.execute(
         select(Subject.id).where(Subject.id == subject.id).with_for_update()
@@ -53,10 +59,26 @@ def delete_subject(session: Session, subject: Subject) -> None:
     paths = session.scalars(
         select(Source.file_path).where(Source.subject_id == subject.id)
     ).all()
+    teacher_id = subject.teacher_id
     _run(session, delete(Subject).where(Subject.id == subject.id))
     session.commit()
     session.expire_all()
     _remove_files(list(paths))
+    # An earlier download still holds this subject's data.
+    _remove_export(teacher_id)
+
+
+def _remove_export(teacher_id: int) -> None:
+    try:
+        shutil.rmtree(
+            export_dir(current_app.extensions["chalkboard.settings"], teacher_id)
+        )
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        # A .part file created mid-removal is harmless; any other failure is real.
+        if error.errno != errno.ENOTEMPTY:
+            raise
 
 
 def delete_everything(session: Session, teacher: Teacher) -> None:
@@ -78,9 +100,39 @@ def delete_everything(session: Session, teacher: Teacher) -> None:
     session.commit()
     session.expire_all()
     _remove_files(paths)
-    try:
-        shutil.rmtree(
-            export_dir(current_app.extensions["chalkboard.settings"], teacher.id)
+    _remove_export(teacher.id)
+
+
+class OwnerHasTeachers(Exception):
+    """The owner can't leave while other teachers depend on the server."""
+
+
+def other_teacher_count(session: Session, teacher: Teacher) -> int:
+    return session.scalar(
+        select(func.count()).select_from(Teacher).where(Teacher.id != teacher.id)
+    )
+
+
+def delete_account(session: Session, teacher: Teacher) -> None:
+    if teacher.is_owner:
+        # Lock the owner row first so the count and the invite cleanup see one state.
+        session.execute(
+            select(Teacher.id).where(Teacher.id == teacher.id).with_for_update()
         )
-    except FileNotFoundError:
-        pass
+        if other_teacher_count(session, teacher):
+            session.rollback()
+            raise OwnerHasTeachers
+        # No one is left to accept the owner's open invites.
+        _run(session, delete(Invite))
+        # The delete waited for any invite being accepted: count again to see its new teacher.
+        if other_teacher_count(session, teacher):
+            session.rollback()
+            raise OwnerHasTeachers
+        session.commit()
+    teacher_id = teacher.id
+    delete_everything(session, teacher)
+    _run(session, delete(Teacher).where(Teacher.id == teacher_id))
+    session.commit()
+    session.expire_all()
+    # After the row is gone: an export that locked the teacher earlier has published by now.
+    _remove_export(teacher_id)

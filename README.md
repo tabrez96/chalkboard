@@ -129,6 +129,7 @@ Configuration (environment variables):
 - `CHALKBOARD_SMTP_USERNAME`, `CHALKBOARD_SMTP_PASSWORD`: sign-in for the mail server; leave the username empty for none.
 - `CHALKBOARD_SMTP_PASSWORD_FILE`: path to a file holding the password (e.g. a Docker secret); wins over `CHALKBOARD_SMTP_PASSWORD`.
 - `CHALKBOARD_SMTP_FROM`: the sender address, e.g. `Chalkboard <chalkboard@example.org>`.
+- `CHALKBOARD_CONTACT_EMAIL`: the address teachers write to about their account and data, e.g. `owner@example.org`. Shown on the Terms and Privacy pages; leave it empty to tell teachers to ask the person who invited them.
 - `SEARXNG_SECRET`: secret of the SearXNG container; set a real value in `.env` (`openssl rand -hex 32`).
 
 Set a real `CHALKBOARD_SECRET_KEY` and `POSTGRES_PASSWORD` in a `.env` file next to `compose.yaml` for anything but local development. The password is placed inside the database URL, so use URL-safe values (no `@`, `:` or `/`): generate both with `openssl rand -hex 32`.

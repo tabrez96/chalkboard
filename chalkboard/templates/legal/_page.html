@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="guide legal">
+  <header class="guide-head">
+    <img src="{{ url_for('static', filename='brand/mark.svg') }}" alt="" width="40" height="40" />
+    <div>
+      <p class="eyebrow">Chalkboard</p>
+      <h1>{% block heading %}{% endblock %}</h1>
+    </div>
+  </header>
+  {% block content %}{% endblock %}
+  <section class="card" aria-labelledby="contact-title">
+    <h2 id="contact-title">Contact</h2>
+    {% if contact_email %}
+    <p>Questions about your account or your data: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+    {% else %}
+    <p>Questions about your account or your data: ask the person who invited you. They run this server.</p>
+    {% endif %}
+  </section>
+  <p class="legal-links"><a href="{{ url_for('legal.terms') }}">Terms</a> · <a href="{{ url_for('legal.privacy') }}">Privacy</a> · <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+</main>
+{% endblock %}

@@ -290,14 +290,14 @@ def execute(session: Session, job: Job, claimed: int) -> None:
     job_id, job_kind, teacher_id = job.id, job.kind, job.teacher_id
 
     def lock() -> Job | None:
-        # Re-read with a row lock; None (and nothing written) if another worker reclaimed the job meanwhile.
+        # Re-read with a row lock; None (and nothing written) if the job was reclaimed or deleted meanwhile.
         fresh = session.scalar(
             select(Job)
             .where(Job.id == job_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if fresh.claims != claimed:
+        if fresh is None or fresh.claims != claimed:
             session.rollback()
             return None
         return fresh
@@ -309,6 +309,10 @@ def execute(session: Session, job: Job, claimed: int) -> None:
             session.commit()
         return
     teacher = session.get(Teacher, teacher_id)
+    if teacher is None:
+        # The account was deleted while the job waited; its job row went with it.
+        session.rollback()
+        return
     if kind.needs_ollama:
         client = model_client(teacher)
         try:

@@ -13,6 +13,7 @@ from flask import (
     send_file,
     url_for,
 )
+from flask import session as browser_session
 from flask_wtf import FlaskForm
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -29,7 +30,14 @@ from chalkboard.ai import (
 )
 from chalkboard.auth import current_teacher, is_safe_next, teacher_select
 from chalkboard.backup import backup_time, latest_backup
-from chalkboard.data_deletion import delete_everything, delete_subject, subject_counts
+from chalkboard.data_deletion import (
+    OwnerHasTeachers,
+    delete_account,
+    delete_everything,
+    delete_subject,
+    other_teacher_count,
+    subject_counts,
+)
 from chalkboard.db import get_session
 from chalkboard.models import AllowedSite, Invite, Job, Subject, Teacher
 from chalkboard.reembed import has_chunks, start_reembed
@@ -45,6 +53,10 @@ MODEL_NAME = r"^[A-Za-z0-9._:/-]+$"
 MODEL_MESSAGE = "Use the model name as Ollama lists it, e.g. qwen3.5:9b"
 URL_MESSAGE = "Enter an address like http://192.168.1.40:11434"
 DELETE_MESSAGE = "Type DELETE to confirm"
+OWNER_MESSAGE = (
+    "You run this server for other teachers, "
+    "so your account can't be deleted while they have accounts."
+)
 
 bp = Blueprint("settings", __name__, url_prefix="/settings")
 
@@ -159,6 +171,10 @@ class DeleteAllForm(FlaskForm):
     )
 
 
+class DeleteAccountForm(DeleteAllForm):
+    pass
+
+
 def backups_allowed() -> bool:
     # Archives hold every account, so only the owner may make or download them in the browser.
     return current_teacher().is_owner
@@ -227,6 +243,8 @@ def render_settings(
     status: int = 200,
     site_form: SiteForm | None = None,
     delete_form: DeleteAllForm | None = None,
+    account_form: DeleteAccountForm | None = None,
+    account_error: str | None = None,
     confirm_subject: Subject | None = None,
     confirm_embed: OllamaConfig | None = None,
     invite_error: str | None = None,
@@ -267,6 +285,11 @@ def render_settings(
                 teacher_select(Subject).order_by(Subject.name)
             ).all(),
             delete_form=delete_form or DeleteAllForm(formdata=None),
+            account_form=account_form or DeleteAccountForm(formdata=None),
+            account_error=account_error,
+            account_blocked=(
+                other_teacher_count(session, teacher) if teacher.is_owner else 0
+            ),
             confirm_subject=confirm_subject,
             subject_counts=(
                 subject_counts(session, confirm_subject) if confirm_subject else None
@@ -538,6 +561,29 @@ def delete_everything_route():
     delete_everything(get_session(), teacher)
     flash("Deleted all your data.")
     return redirect(url_for("settings.show"))
+
+
+@bp.post("/delete/account")
+def delete_account_route():
+    teacher = current_teacher()
+    form = DeleteAccountForm()
+    if not form.validate_on_submit():
+        return render_settings(
+            OllamaForm.from_config(config_for(teacher)),
+            account_form=form,
+            status=400,
+        )
+    try:
+        delete_account(get_session(), teacher)
+    except OwnerHasTeachers:
+        return render_settings(
+            OllamaForm.from_config(config_for(teacher)),
+            account_error=OWNER_MESSAGE,
+            status=400,
+        )
+    browser_session.clear()
+    flash("Your account was deleted.")
+    return redirect(url_for("auth.login"))
 
 
 def invites_home():

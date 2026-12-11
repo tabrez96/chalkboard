@@ -1,13 +1,16 @@
-from datetime import time
+from datetime import UTC, datetime, time, timedelta
+from itertools import chain, repeat
 
 import pytest
 from sqlalchemy import func, select
 
+from chalkboard import data_deletion
 from chalkboard.models import (
     AllowedSite,
     Chunk,
     Citation,
     ClassTime,
+    Invite,
     Job,
     PlanVersion,
     Sentence,
@@ -202,3 +205,111 @@ def test_delete_everything_leaves_empty_account(signed_in, db_session, data, tea
     assert (data / their_source.file_path).exists()
     html = signed_in.get("/subjects").get_data(as_text=True)
     assert "Start with your first subject" in html
+
+
+def test_delete_account_needs_DELETE(signed_in, db_session, data, teacher):
+    fill(db_session, data, make_subject(db_session, teacher, "Physics"))
+    for typed in ("delete", ""):
+        response = post(signed_in, "/settings/delete/account", confirm=typed)
+        assert response.status_code == 400
+        assert "Type DELETE to confirm" in response.get_data(as_text=True)
+    assert count(db_session, Teacher) == 1
+    assert count(db_session, Source) == 1
+
+
+def test_delete_account_removes_data_and_login(signed_in, db_session, data, teacher):
+    site = AllowedSite(teacher_id=teacher.id, domain="nasa.gov")
+    db_session.add(site)
+    db_session.commit()
+    source = fill(db_session, data, make_subject(db_session, teacher, "Physics"), site)
+    db_session.add(Job(teacher_id=teacher.id, kind="backup", state="done"))
+    db_session.commit()
+    path = source.file_path
+    response = post(signed_in, "/settings/delete/account", confirm="DELETE")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/login")
+    db_session.expire_all()
+    for model in (Teacher, Subject, Source, Student, AllowedSite, Job):
+        assert count(db_session, model) == 0
+    assert not (data / path).exists()
+    page = signed_in.get("/login").get_data(as_text=True)
+    assert "Your account was deleted." in page
+    assert sign_in(signed_in).status_code == 401
+
+
+def test_delete_account_signs_out(signed_in, db_session, teacher):
+    post(signed_in, "/settings/delete/account", confirm="DELETE")
+    response = signed_in.get("/settings")
+    assert response.status_code == 302
+    assert "/login" in response.headers["Location"]
+
+
+def test_owner_cannot_delete_with_other_teachers(signed_in, db_session, owner):
+    db_session.add(
+        Teacher(email="b@example.com", name="B", password_hash=hash_password("x"))
+    )
+    db_session.commit()
+    html = signed_in.get("/settings").get_data(as_text=True)
+    assert "so your account can't be deleted while they have accounts" in html
+    assert "account-confirm" not in html
+    response = post(signed_in, "/settings/delete/account", confirm="DELETE")
+    assert response.status_code == 400
+    assert count(db_session, Teacher) == 2
+    assert db_session.get(Teacher, owner.id) is not None
+
+
+def test_owner_alone_can_delete_and_invites_go(signed_in, db_session, owner):
+    db_session.add(
+        Invite(
+            email="x@example.com",
+            token_hash="h" * 64,
+            sent_at=datetime.now(UTC),
+            expires_at=datetime.now(UTC) + timedelta(days=7),
+        )
+    )
+    db_session.commit()
+    response = post(signed_in, "/settings/delete/account", confirm="DELETE")
+    assert response.status_code == 302
+    db_session.expire_all()
+    assert count(db_session, Teacher) == 0
+    assert count(db_session, Invite) == 0
+
+
+def test_owner_delete_refused_when_a_teacher_appears_during_invite_cleanup(
+    signed_in, db_session, owner, monkeypatch
+):
+    db_session.add(
+        Invite(
+            email="x@example.com",
+            token_hash="h" * 64,
+            sent_at=datetime.now(UTC),
+            expires_at=datetime.now(UTC) + timedelta(days=7),
+        )
+    )
+    db_session.commit()
+    counts = chain([0], repeat(1))
+    monkeypatch.setattr(
+        data_deletion, "other_teacher_count", lambda session, teacher: next(counts)
+    )
+    response = post(signed_in, "/settings/delete/account", confirm="DELETE")
+    assert response.status_code == 400
+    db_session.expire_all()
+    assert db_session.get(Teacher, owner.id) is not None
+    assert count(db_session, Invite) == 1
+
+
+def test_delete_account_needs_csrf(signed_in, db_session, teacher):
+    assert signed_in.post("/settings/delete/account").status_code == 400
+    assert count(db_session, Teacher) == 1
+
+
+def test_other_teacher_untouched(signed_in, db_session, data, teacher):
+    other = Teacher(email="b@example.com", name="B", password_hash=hash_password("x"))
+    db_session.add(other)
+    db_session.commit()
+    fill(db_session, data, make_subject(db_session, other, "Chemistry"))
+    fill(db_session, data, make_subject(db_session, teacher, "Physics"))
+    post(signed_in, "/settings/delete/account", confirm="DELETE")
+    db_session.expire_all()
+    assert [t.email for t in db_session.scalars(select(Teacher))] == ["b@example.com"]
+    assert [s.name for s in db_session.scalars(select(Subject))] == ["Chemistry"]
