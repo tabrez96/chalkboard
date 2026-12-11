@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from flask import Blueprint, Flask, abort, render_template
-from sqlalchemy import and_, func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy.orm import Session, object_session
 
 from chalkboard.ai import Health, HealthState, model_client, record_status
 from chalkboard.ai.base import (
@@ -34,6 +34,7 @@ ACTIVE_STATES = ("queued", "running", "waiting_ollama")
 WAITING_UNREACHABLE = "Waiting for the Ollama server"
 GENERIC_FAILURE = "Something went wrong. Try again."
 UNKNOWN_KIND = "This kind of job is not supported"
+QUEUED_BEHIND = "Queued behind other teachers"
 
 bp = Blueprint("jobs", __name__)
 
@@ -124,34 +125,33 @@ def embed_kinds() -> list[str]:
     return [k.name for k in REGISTRY.values() if k.embed_only]
 
 
-def claim(
-    session: Session, local_only: bool = False, embed_only: bool = False
-) -> tuple[Job, int] | None:
-    """Mark the next due job running; two workers never get the same one.
+def write_kinds() -> list[str]:
+    return [k.name for k in REGISTRY.values() if k.needs_ollama and not k.embed_only]
 
-    With `local_only`, only kinds that don't call Ollama are considered.
-    With `embed_only`, only kinds that call the embedding model and never the writing model are considered.
-    Returns the job and its claim number, read while the row lock is held."""
-    stale = func.now() - timedelta(seconds=STALE_AFTER_SECONDS)
-    query = select(Job).where(
-        or_(
-            and_(
-                Job.state.in_(("queued", "waiting_ollama")),
-                Job.run_after <= func.now(),
-            ),
-            and_(Job.state == "running", Job.heartbeat_at < stale),
-        )
+
+def _stale():
+    return func.now() - timedelta(seconds=STALE_AFTER_SECONDS)
+
+
+def _due():
+    # Due: waiting and its time has come, or running with a worker that stopped heartbeating.
+    return or_(
+        and_(Job.state.in_(("queued", "waiting_ollama")), Job.run_after <= func.now()),
+        and_(Job.state == "running", Job.heartbeat_at < _stale()),
     )
-    if local_only:
-        query = query.where(Job.kind.in_(local_kinds()))
-    if embed_only:
-        query = query.where(Job.kind.in_(embed_kinds()))
-    job = session.scalar(
-        query.order_by(Job.run_after, Job.id).limit(1).with_for_update(skip_locked=True)
+
+
+def _busy(teacher_id, kinds: list[str]):
+    """A live running job of one of `kinds` for the teacher."""
+    return exists().where(
+        Job.teacher_id == teacher_id,
+        Job.kind.in_(kinds),
+        Job.state == "running",
+        Job.heartbeat_at >= _stale(),
     )
-    if job is None:
-        session.rollback()
-        return None
+
+
+def _start(session: Session, job: Job) -> tuple[Job, int]:
     job.state = "running"
     job.claims = Job.claims + 1
     job.heartbeat_at = func.clock_timestamp()
@@ -159,6 +159,100 @@ def claim(
     claimed = job.claims
     session.commit()
     return job, claimed
+
+
+def _claim_oldest(session: Session, kinds: list[str]) -> tuple[Job, int] | None:
+    """Oldest due job whose kind is NOT in `kinds`: local and unknown kinds."""
+    job = session.scalar(
+        select(Job)
+        .where(_due(), Job.kind.not_in(kinds))
+        .order_by(Job.run_after, Job.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if job is None:
+        session.rollback()
+        return None
+    return _start(session, job)
+
+
+def _claim_fair(session: Session, kinds: list[str]) -> tuple[Job, int] | None:
+    """Next due job of `kinds` (one class) from the teacher whose last job started longest ago,
+    skipping teachers who already run a job of that class."""
+    if not kinds:
+        return None
+    teacher = session.scalar(
+        select(Teacher)
+        .where(
+            exists().where(Job.teacher_id == Teacher.id, Job.kind.in_(kinds), _due()),
+            ~_busy(Teacher.id, kinds),
+        )
+        .order_by(Teacher.last_job_started_at.asc().nulls_first(), Teacher.id)
+        .limit(1)
+        .with_for_update(skip_locked=True, of=Teacher)
+    )
+    if teacher is None:
+        session.rollback()
+        return None
+    # Every fair claim locks the teacher row, so claims for one teacher are serialised. This is a new
+    # statement, so it sees a claim another worker committed while we waited.
+    if session.scalar(select(_busy(teacher.id, kinds))):
+        session.rollback()
+        return None
+    job = session.scalar(
+        select(Job)
+        .where(Job.teacher_id == teacher.id, Job.kind.in_(kinds), _due())
+        .order_by(Job.run_after, Job.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if job is None:
+        session.rollback()
+        return None
+    teacher.last_job_started_at = func.clock_timestamp()
+    return _start(session, job)
+
+
+def claim(
+    session: Session, local_only: bool = False, embed_only: bool = False
+) -> tuple[Job, int] | None:
+    """Mark the next due job running; two workers never get the same one.
+
+    Ollama jobs go round-robin by teacher (oldest `last_job_started_at` first, at most one running
+    job per teacher per class: writing, embedding). Everything else is oldest-first.
+    With `local_only`, only jobs that don't call Ollama are considered.
+    With `embed_only`, only kinds that call the embedding model and never the writing model are considered.
+    Returns the job and its claim number, read while the row lock is held."""
+    if local_only:
+        return _claim_oldest(session, write_kinds() + embed_kinds())
+    if embed_only:
+        return _claim_fair(session, embed_kinds())
+    return (
+        _claim_fair(session, write_kinds())
+        or _claim_fair(session, embed_kinds())
+        or _claim_oldest(session, write_kinds() + embed_kinds())
+    )
+
+
+@bp.app_template_global()
+def queued_behind(job: Job) -> bool:
+    """True when this queued Ollama job waits while another teacher's job of its class runs."""
+    kind = REGISTRY.get(job.kind)
+    if job.state != "queued" or kind is None or not kind.needs_ollama:
+        return False
+    kinds = embed_kinds() if kind.embed_only else write_kinds()
+    return bool(
+        (object_session(job) or get_session()).scalar(
+            select(
+                exists().where(
+                    Job.teacher_id != job.teacher_id,
+                    Job.kind.in_(kinds),
+                    Job.state == "running",
+                    Job.heartbeat_at >= _stale(),
+                )
+            )
+        )
+    )
 
 
 def _park(job: Job, message: str) -> None:

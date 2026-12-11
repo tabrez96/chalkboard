@@ -1,5 +1,5 @@
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select, update
@@ -587,3 +587,120 @@ def test_default_worker_starts_both_lanes(threaded_app, monkeypatch):
     stop.set()
     run_worker(threaded_app, 0.01, stop)
     assert sorted(started) == [(False, True), (True, False)]
+
+
+def other_teacher(db_session, email="b@example.com"):
+    other = Teacher(email=email, name="B", password_hash="x")
+    db_session.add(other)
+    db_session.commit()
+    return other
+
+
+def register_w():
+    jobs.register("w")(lambda ctx: None)
+
+
+def test_claim_round_robins_between_teachers(db_session, teacher):
+    register_w()
+    b = other_teacher(db_session)
+    a_jobs = [make_job(db_session, teacher, "w") for _ in range(3)]
+    b_job = make_job(db_session, b, "w")
+    teacher.last_job_started_at = LONG_AGO
+    b.last_job_started_at = LONG_AGO + timedelta(days=1)
+    db_session.commit()
+    order = []
+    while (got := jobs.claim(db_session)) is not None:
+        got[0].state = "done"
+        db_session.commit()
+        order.append(got[0].id)
+    assert order == [a_jobs[0].id, b_job.id, a_jobs[1].id, a_jobs[2].id]
+
+
+def test_claim_runs_one_writing_job_per_teacher(db_session, teacher):
+    register_w()
+    b = other_teacher(db_session)
+    make_job(db_session, teacher, "w", state="running", heartbeat_at=func.now())
+    make_job(db_session, teacher, "w")
+    b_job = make_job(db_session, b, "w")
+    claimed, _ = jobs.claim(db_session)
+    assert claimed.id == b_job.id
+    assert jobs.claim(db_session) is None
+
+
+def test_stale_running_job_does_not_block_its_teacher(db_session, teacher):
+    register_w()
+    make_job(db_session, teacher, "w", state="running", heartbeat_at=LONG_AGO)
+    make_job(db_session, teacher, "w")
+    got = jobs.claim(db_session)
+    assert got is not None and got[0].teacher_id == teacher.id
+
+
+def test_claim_sets_last_job_started_at(db_session, teacher):
+    register_w()
+    make_job(db_session, teacher, "w")
+    assert jobs.claim(db_session) is not None
+    db_session.refresh(teacher)
+    assert teacher.last_job_started_at is not None
+
+
+def test_embedding_job_runs_beside_writing_job_of_same_teacher(db_session, teacher):
+    register_w()
+    jobs.register("emb", embed_only=True)(lambda ctx: None)
+    make_job(db_session, teacher, "w", state="running", heartbeat_at=func.now())
+    emb = make_job(db_session, teacher, "emb")
+    make_job(db_session, teacher, "emb")
+    claimed, _ = jobs.claim(db_session, embed_only=True)
+    assert claimed.id == emb.id
+    assert jobs.claim(db_session, embed_only=True) is None
+
+
+def test_local_jobs_ignore_the_teacher_cap(db_session, teacher):
+    register_w()
+    jobs.register("loc", needs_ollama=False)(lambda ctx: None)
+    make_job(db_session, teacher, "w", state="running", heartbeat_at=func.now())
+    make_job(db_session, teacher, "loc")
+    make_job(db_session, teacher, "loc")
+    assert jobs.claim(db_session, local_only=True)[0].kind == "loc"
+    assert jobs.claim(db_session)[0].kind == "loc"
+
+
+def test_two_workers_never_run_two_jobs_of_one_teacher(engine, committed_teacher):
+    register_w()
+    with Session(engine) as setup:
+        setup.add_all(Job(teacher_id=committed_teacher, kind="w") for _ in range(2))
+        setup.commit()
+    barrier = threading.Barrier(2)
+    claimed = []
+
+    def work():
+        with Session(engine) as session:
+            barrier.wait()
+            got = jobs.claim(session)
+            if got is not None:
+                claimed.append(got[0].id)
+
+    threads = [threading.Thread(target=work) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(claimed) == 1
+
+
+def test_status_partial_queued_behind_other_teachers(client, db_session, teacher):
+    register_w()
+    b = other_teacher(db_session)
+    make_job(db_session, b, "w", state="running", heartbeat_at=func.now())
+    job = make_job(db_session, teacher, "w")
+    signed_in(client, teacher)
+    assert "Queued behind other teachers" in client.get(f"/jobs/{job.id}").get_data(
+        as_text=True
+    )
+
+
+def test_status_partial_queued_without_others(client, db_session, teacher):
+    register_w()
+    job = make_job(db_session, teacher, "w")
+    signed_in(client, teacher)
+    text = client.get(f"/jobs/{job.id}").get_data(as_text=True)
+    assert "Queued" in text and "behind" not in text

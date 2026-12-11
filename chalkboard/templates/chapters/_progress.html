@@ -12,5 +12,6 @@
     {% endfor %}
   </ol>
   {% if job.state == "waiting_ollama" %}<span class="chip chip-flag">Saved · waiting for Ollama</span>{% endif %}
+  {% if queued_behind(job) %}<span class="chip">Queued behind other teachers</span>{% endif %}
   <progress max="100" value="{{ job.progress }}" aria-label="Progress"></progress>
 </section>
