@@ -1,0 +1,30 @@
+{% extends "legal/_page.html" %}
+{% block title %}Privacy{% endblock %}
+{% block heading %}Privacy{% endblock %}
+{% block content %}
+<section class="card" aria-labelledby="stored-title">
+  <h2 id="stored-title">What is stored</h2>
+  <ul>
+    <li>Your account: name, email, a hashed password and your settings.</li>
+    <li>Your sources: the files and web pages you add, and the text read from them.</li>
+    <li>Your plans: overviews, chapters, lessons, chat with the assistant and trivia.</li>
+    <li>Your students: their names and any notes you add, stored as records so you can keep track of your class.</li>
+  </ul>
+</section>
+<section class="card" aria-labelledby="names-title">
+  <h2 id="names-title">Student names never reach the AI</h2>
+  <p>Before anything is sent to the AI, the names of the students you add to Chalkboard are replaced with placeholders such as 'Student A'. Names that aren't on your student lists, for example in a file you upload or inside a subject's name, aren't recognised.</p>
+</section>
+<section class="card" aria-labelledby="servers-title">
+  <h2 id="servers-title">Your data stays on the owner's servers</h2>
+  <p>Your data is stored on servers the owner controls. The AI runs on the model server named in Settings, which is the owner's by default, so nothing goes to an outside AI service unless that address is changed. Web search, when you turn it on in Settings, goes through the owner's own search server, and snippets from any website in the results can be passed to the AI.</p>
+</section>
+<section class="card" aria-labelledby="backups-title">
+  <h2 id="backups-title">Backups</h2>
+  <p>The server keeps the last {{ backup_days }} daily backups. Only the owner can download backups.</p>
+</section>
+<section class="card" aria-labelledby="download-title">
+  <h2 id="download-title">Download or delete your data</h2>
+  <p>In Settings, under Backups, <strong>Download my data</strong> gives you a copy of your subjects, students, sources and plans. Under Delete data you can delete one subject, everything, or your whole account. Deleted data stays in older backups until newer backups replace them.</p>
+</section>
+{% endblock %}

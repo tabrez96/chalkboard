@@ -13,6 +13,7 @@ from chalkboard import (
     guide,
     health,
     jobs,
+    legal,
     lessons,  # noqa: F401  (registers the split_chapter job)
     mail,
     my_data,  # noqa: F401  (registers the export_data job)
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.register_blueprint(auth.bp)
     app.register_blueprint(reset_page.bp)
     app.register_blueprint(guide.bp)
+    app.register_blueprint(legal.bp)
     app.register_blueprint(subjects.bp)
     app.register_blueprint(students.bp)
     app.register_blueprint(sources_page.bp)

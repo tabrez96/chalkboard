@@ -136,6 +136,10 @@ def test_rail_items_have_label_and_tooltip(client, teacher):
     tags = re.findall(r"<(?:a|button)\b[^>]*>", aside)
     # The phone menu button has no tooltip: it is hidden on desktop.
     tags = [tag for tag in tags if "menu-btn" not in tag]
+    # The Terms and Privacy links sit in a label, which the rail hides.
+    tags = [
+        tag for tag in tags if tag not in ('<a href="/terms">', '<a href="/privacy">')
+    ]
     assert len(tags) >= 6
     for tag in tags:
         assert 'aria-label="' in tag, tag

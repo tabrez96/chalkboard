@@ -936,6 +936,15 @@ h2 {
   text-align: center;
 }
 
+.legal-links {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.sidebar-foot .legal-links {
+  margin: 0;
+}
+
 @media (max-width: 900px) {
   .signin {
     grid-template-columns: 1fr;

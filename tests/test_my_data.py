@@ -349,3 +349,54 @@ def test_delete_everything_reports_a_zip_it_cannot_remove(
     monkeypatch.setattr(data_deletion.shutil, "rmtree", refuse)
     with app.app_context(), pytest.raises(PermissionError):
         data_deletion.delete_everything(db_session, teacher)
+
+
+def test_export_of_deleted_account_is_not_published(
+    app, folder, teacher, db_session, monkeypatch
+):
+    settings = app.extensions["chalkboard.settings"]
+    write_zip = my_data._write_zip
+
+    def write_then_delete_teacher(*args, **kwargs):
+        write_zip(*args, **kwargs)
+        db_session.execute(
+            delete(Teacher)
+            .where(Teacher.id == teacher.id)
+            .execution_options(synchronize_session=False)
+        )
+
+    monkeypatch.setattr(my_data, "_write_zip", write_then_delete_teacher)
+    result = my_data.build_export(db_session, teacher, settings, datetime(2026, 12, 1))
+    assert result is None
+    assert list(my_data.export_dir(settings, teacher.id).iterdir()) == []
+
+
+def test_delete_account_removes_export(app, signed_in, folder, both, teacher):
+    mine = my_data.export_dir(app.extensions["chalkboard.settings"], teacher.id)
+    run_export(app, signed_in)
+    assert mine.exists()
+    post(signed_in, "/settings/delete/account", confirm="DELETE")
+    assert not mine.exists()
+
+
+def test_delete_subject_removes_export(
+    app, signed_in, folder, both, teacher, db_session
+):
+    mine = my_data.export_dir(app.extensions["chalkboard.settings"], teacher.id)
+    run_export(app, signed_in)
+    assert mine.exists()
+    subject = db_session.scalars(select(Subject)).first()
+    post(signed_in, f"/settings/delete/subject/{subject.id}")
+    assert not mine.exists()
+
+
+def test_delete_subject_survives_part_file_in_export_folder(
+    app, signed_in, folder, both, teacher, db_session
+):
+    mine = my_data.export_dir(app.extensions["chalkboard.settings"], teacher.id)
+    mine.mkdir(parents=True, exist_ok=True)
+    (mine / "fresh.zip.part").write_bytes(b"partial")
+    subject = db_session.scalars(select(Subject)).first()
+    response = post(signed_in, f"/settings/delete/subject/{subject.id}")
+    assert response.status_code == 302
+    assert not mine.exists()

@@ -276,7 +276,7 @@ def build_export(
     try:
         _write_zip(session, part, teacher, list(subjects), settings, now, progress)
         # Held until the job commits, so "Delete everything" waits and then removes this zip.
-        session.execute(
+        still_exists = session.scalar(
             select(Teacher.id)
             .where(Teacher.id == teacher.id)
             .with_for_update(read=True, key_share=True)
@@ -284,8 +284,8 @@ def build_export(
         kept = session.scalar(
             select(func.count()).where(Subject.id.in_([s.id for s in subjects]))
         )
-        if kept < len(subjects):
-            # The teacher deleted their data while this ran: publish nothing.
+        if still_exists is None or kept < len(subjects):
+            # The teacher deleted their data or account while this ran: publish nothing.
             part.unlink(missing_ok=True)
             return None
         part.chmod(0o600)

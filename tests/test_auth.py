@@ -108,6 +108,8 @@ def test_every_page_requires_sign_in(app, client):
         "resets.reset",
         "health.healthz",
         "guide.show",
+        "legal.terms",
+        "legal.privacy",
     }
     checked = 0
     for rule in app.url_map.iter_rules():

@@ -293,3 +293,14 @@ def test_subject_name_word_shared_with_student_reaches_model(app, db_session, te
     assert "Test Physics" in captured[0]
     assert "Student A asked" in captured[0]
     assert "Student One" not in captured[0]
+
+
+def test_names_from_another_subject_are_redacted(app, db_session, teacher, subject):
+    other = Subject(
+        teacher_id=teacher.id, name="Maths", class_minutes=60, colour="#0E7A64"
+    )
+    other.students = [Student(name="Priya Nair")]
+    db_session.add(other)
+    db_session.commit()
+    with app.test_request_context():
+        assert "Priya" not in ai.names_for(teacher, subject).redact("Ask Priya Nair")
