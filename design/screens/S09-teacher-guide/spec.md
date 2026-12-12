@@ -8,11 +8,11 @@ size: 1280x1080
 ## Content and actions
 - Header: mark, "How Chalkboard works", **Copy link** (copies the guide's address), **Print or save as PDF** (opens the browser's print dialog; both buttons are hidden in print).
 - Intro: what Chalkboard does in two sentences.
-- **First-time setup** (once, about 30 minutes), eight numbered steps, each naming the screen it happens on: sign in (S01), test the Ollama server (S08), pick allowed websites (S08), create a subject with class length (S02), tick its websites, add sources and wait for Ready (S03), generate and approve the overview (S04), write the first chapter and split it into classes (S05), add students, optional (S07).
+- **First-time setup** (once, about 30 minutes), eight numbered steps, each naming the screen it happens on: accept your invite (S10), sign in next time and Forgot password? (S01, S11, S12), pick allowed websites (S08), create a subject with class length (S02), tick its websites, add sources and wait for Ready (S03), generate and approve the overview (S04), write the first chapter and split it into classes (S05), add students, optional (S07).
 - **A normal teaching day**, three cards: before class, read today's plan (S06); in class, teach with the assistant and its two scopes (S06); after class, the trivia (S06) and Next class.
 - **When a chapter's classes run out** (every week or two, S05): the chapter loop as five steps.
 - **What the labels mean**: citation number, Check this, From your sources, Not in your sources, From the web, "This writes version N". Same components as the app.
-- **If something goes wrong**: Ollama server unreachable, and the student-name rule.
+- **If something goes wrong**: AI server unreachable (try again, or tell the person who invited you), and the student-name rule.
 
 ## States
 - Main: `screen.html`. A static page with a single state; no data from the account.
@@ -30,3 +30,4 @@ size: 1280x1080
 - Curriculum board: setup steps now cover choosing the board (S02), adding the syllabus (S03) and the syllabus coverage check (S04). Requested in UX review.
 - Step 6 names the S04 card "Coverage", matching its new title. Requested in UX review.
 - Setup steps updated: the syllabus PDF can be added in the subject form (step 4) and is a source marked as the syllabus on Sources (step 5). Requested in UX review.
+- Hosted, invite-only app: setup starts with accepting the invite (S10) and signing in with Forgot password? (S01, S11, S12); the Ollama step is gone, since only the server's owner looks after it. Server-down copy says "AI server". Requested in T-280.
