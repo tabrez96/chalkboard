@@ -454,6 +454,8 @@ def sidebar():
         abort(400)
     current_teacher().sidebar_collapsed = form.collapsed.data == "1"
     get_session().commit()
+    if request.headers.get("X-Requested-With") == "fetch":
+        return "", 204
     return back(form.next.data, url_for("subjects.index"))
 
 
