@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 from flask import g, render_template
@@ -6,6 +7,8 @@ from flask import g, render_template
 from chalkboard.models import Teacher
 from chalkboard.passwords import hash_password
 from tests.conftest import csrf_token, sign_in
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def signed_in(client, teacher):
@@ -126,6 +129,50 @@ def test_invalid_collapse_rejected(client, teacher):
     signed_in(client, teacher)
     assert post(client, "/settings/sidebar", collapsed="2").status_code == 400
     assert teacher.sidebar_collapsed is False
+
+
+def background_post(client, path, **data):
+    token = csrf_token(client, "/settings")
+    return client.post(
+        path,
+        data={"csrf_token": token, **data},
+        headers={"X-Requested-With": "fetch"},
+    )
+
+
+def test_background_collapse_saves_without_redirect(client, teacher):
+    signed_in(client, teacher)
+    response = background_post(client, "/settings/sidebar", collapsed="1")
+    assert response.status_code == 204
+    assert response.get_data() == b""
+    assert teacher.sidebar_collapsed is True
+    html = page(client, "/subjects")
+    assert "is-collapsed" in html
+    assert "Expand sidebar" in html
+    response = background_post(client, "/settings/sidebar", collapsed="0")
+    assert response.status_code == 204
+    assert "is-collapsed" not in page(client, "/subjects")
+
+
+def test_background_collapse_rejects_invalid_value(client, teacher):
+    signed_in(client, teacher)
+    assert (
+        background_post(client, "/settings/sidebar", collapsed="2").status_code == 400
+    )
+    assert teacher.sidebar_collapsed is False
+
+
+def test_sidebar_script_toggles_class_and_saves():
+    source = (ROOT / "chalkboard/static/js/sidebar.js").read_text()
+    for part in (
+        '".sidebar-collapse"',
+        'classList.toggle("is-collapsed"',
+        "event.preventDefault()",
+        "new FormData(form)",
+        '"X-Requested-With": "fetch"',
+        "form.submit()",
+    ):
+        assert part in source, part
 
 
 def test_rail_items_have_label_and_tooltip(client, teacher):
