@@ -42,6 +42,7 @@
       body.append("csrf_token", token);
       body.append("file", ok[i]);
       var good = false;
+      var tooBig = false;
       try {
         var response = await fetch(form.action, {
           method: "POST",
@@ -50,11 +51,17 @@
           redirect: "manual", // keep the server's flash message for the reload
         });
         good = response.type === "opaqueredirect" || response.ok;
+        tooBig = response.status === 413;
       } catch (e) {
         good = false;
       }
       if (!good) {
-        notes.push(ok[i].name + ": The upload didn't go through. Try again");
+        notes.push(
+          ok[i].name +
+            (tooBig
+              ? ": The file is larger than 50 MB"
+              : ": The upload didn't go through. Try again"),
+        );
         progress.textContent = "";
         continue;
       }

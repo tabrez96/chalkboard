@@ -17,7 +17,8 @@ from chalkboard.models import Chunk, Source, Subject, Teacher
 from chalkboard.net import PageBlocked, PageError, fetch_page, resolve_host
 from chalkboard.sites import page_origin, site_access
 
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+# "50 MB" as the teacher's computer shows it (decimal), so a file listed as 52 MB is refused in the browser.
+MAX_UPLOAD_BYTES = 50_000_000
 # One source file plus the multipart overhead; Flask refuses bigger requests with 413.
 MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 1024 * 1024
 EMBED_BATCH = 16
