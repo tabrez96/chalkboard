@@ -2862,6 +2862,28 @@ a.unit-cite {
     padding: 0 8px;
   }
 
+  /* Length is the least needed column on a phone; the lesson link opens the
+     lesson with its length. Long titles and subject names wrap instead of
+     widening the table. */
+  .coming-table th:nth-child(4),
+  .coming-table td:nth-child(4) {
+    display: none;
+  }
+
+  .coming-table th,
+  .coming-table td {
+    padding-right: 8px;
+  }
+
+  .coming-table td:nth-child(2),
+  .coming-table td:nth-child(3) {
+    overflow-wrap: anywhere;
+  }
+
+  .coming-table .chip {
+    white-space: nowrap;
+  }
+
   .settings-grid .card {
     max-width: none;
   }
