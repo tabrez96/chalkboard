@@ -46,6 +46,20 @@ def test_phone_hides_from_and_status_columns():
             assert f".source-table {cell}:nth-child({column})" in selectors
 
 
+def test_phone_coming_up_rules():
+    block = re.sub(r"/\*.*?\*/", "", phone_block(), flags=re.DOTALL)
+    assert (
+        ".coming-table th:nth-child(4),\n  .coming-table td:nth-child(4) {\n"
+        "    display: none;"
+    ) in block
+    wrap = block.split(".coming-table td:nth-child(3) {")[1].split("}")[0]
+    assert "overflow-wrap: anywhere" in wrap
+    chip = block.split(".coming-table .chip {")[1].split("}")[0]
+    assert "white-space: nowrap" in chip
+    assert ".coming-table th:nth-child(5)" not in block
+    assert ".coming-table th:nth-child(3)" not in block
+
+
 def test_inline_status_hidden_on_desktop():
     css = CSS.read_text()
     rule = ".source-status-inline {\n  display: none;"
