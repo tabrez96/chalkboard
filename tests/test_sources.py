@@ -104,6 +104,30 @@ def test_store_upload_rejects_large_and_unknown_files(
         upload(app, db_session, subject, name="virus.exe", content=b"x")
 
 
+def test_upload_limit_is_decimal_50_mb():
+    assert sources.MAX_UPLOAD_BYTES == 50_000_000
+
+
+class Endless:
+    """A stream of `remaining` bytes that never holds more than one chunk."""
+
+    def __init__(self, remaining):
+        self.remaining = remaining
+
+    def read(self, n=-1):
+        n = self.remaining if n is None or n < 0 else min(n, self.remaining)
+        self.remaining -= n
+        return b"x" * n
+
+
+def test_file_just_over_limit_refused(app, db_session, subject, data):
+    reader = Endless(sources.MAX_UPLOAD_BYTES + 1)
+    with app.app_context(), pytest.raises(UploadError, match="50 MB"):
+        store_upload(db_session, subject, "big.txt", reader)
+    assert db_session.scalar(select(func.count()).select_from(Source)) == 0
+    assert list((data / "sources").iterdir()) == []
+
+
 def test_store_upload_strips_path_from_name(app, db_session, subject, data):
     a = upload(app, db_session, subject, name="../../etc/passwd.txt")
     b = upload(app, db_session, subject, name="C:\\x\\a  b.txt")

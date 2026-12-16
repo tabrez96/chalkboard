@@ -161,6 +161,12 @@ def test_unsupported_type_refused_saves_nothing(signed_in, subject, data, db_ses
     assert not list(data.rglob("*.txt"))
 
 
+def test_page_gives_browser_the_upload_limit(signed_in, subject):
+    assert 'data-max-bytes="50000000"' in signed_in.get(url(subject)).get_data(
+        as_text=True
+    )
+
+
 def test_oversized_file_refused(signed_in, subject, data, db_session, monkeypatch):
     monkeypatch.setattr(sources, "MAX_UPLOAD_BYTES", 10)
     post_files(signed_in, subject, ("big.txt", b"x" * 11))
